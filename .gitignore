@@ -1,0 +1,13 @@
+# Segredos: nunca enviar ao GitHub
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Ferramentas
+.azure/
+.DS_Store
