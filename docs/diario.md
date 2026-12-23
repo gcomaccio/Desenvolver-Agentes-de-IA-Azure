@@ -6,8 +6,15 @@
 - Instruções escritas, testadas e ajustadas no playground
 - Agente `mentor-sql-qlik` salvo no Foundry
 
+- Agente conferido no VS Code e melhorado até a versão 4
+
+**Aprendi**
+- `WHERE` filtra linhas antes de agrupar; `HAVING` filtra grupos depois da soma
+- Em SQL, `10.000` vale 10. A consulta roda sem erro, mas o resultado sai errado
+- Resposta de IA precisa ser conferida
+
 **Próximo passo**
-- Conferir as ferramentas ligadas ao agente e testá-lo no Foundry e no VS Code
+- Criar o dicionário de dados do banco fictício e ligá-lo ao agente (RAG)
 
 ## 22/12/2026: ambiente pronto
 

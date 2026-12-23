@@ -8,10 +8,10 @@ Criar um agente mentor de SQL e Qlik para iniciantes e documentar cada etapa, in
 
 ## Status
 
-| Versão | O que entra | Situação |
+| Etapa | O que entra | Situação |
 |---|---|---|
 | Ambiente | Azure, projeto no Foundry, modelo e VS Code | Concluído |
-| 1 | Agente só com instruções | Em andamento |
+| 1 | Agente só com instruções | Concluído |
 | 2 | Consulta a um dicionário de dados (RAG) | Planejado |
 | 3 | Microsoft Learn via MCP | Planejado |
 | 4 | Uso do agente por código Python | Planejado |
