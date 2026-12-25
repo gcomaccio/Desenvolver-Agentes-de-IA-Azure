@@ -30,16 +30,23 @@ CREATE TABLE IF NOT EXISTS prazos (
 
 
 @contextmanager
-def abrir_conexao():
+def abrir_conexao(reservar_escrita=False):
     """Abre uma conexão para usar com "with" e sempre a fecha no final.
 
     Se tudo der certo, grava as mudanças. Se houver erro, desfaz.
+
+    Use reservar_escrita=True quando a rota verifica algo e depois grava. Assim,
+    ninguém muda o banco entre a verificação e a gravação. As outras gravações
+    esperam a vez por até 5 segundos (padrão do sqlite3) e depois dão erro.
     """
     conexao = sqlite3.connect(CAMINHO_BANCO)
     try:
         conexao.row_factory = sqlite3.Row  # permite ler as colunas pelo nome
         conexao.execute("PRAGMA foreign_keys = ON")
         with conexao:  # grava ou desfaz, mas não fecha
+            if reservar_escrita:
+                # Vem depois do PRAGMA, que não funciona dentro de uma transação.
+                conexao.execute("BEGIN IMMEDIATE")
             yield conexao
     finally:
         conexao.close()

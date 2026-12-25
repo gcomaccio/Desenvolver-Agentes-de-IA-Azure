@@ -167,6 +167,11 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 - Processo encerrado pode ser editado.
 - Espaços nas pontas do número e do procurador são retirados ao salvar. Na busca por número, os espaços nas pontas do trecho também são retirados.
 - A busca e o número único diferenciam maiúsculas de minúsculas.
+- Encerrar um processo já encerrado ou reabrir um já ativo dá 409.
+- Encerrar e reabrir devolvem o processo completo.
+- Processo encerrado sem prazos pode ser excluído.
+- Ao encerrar, o sistema verifica primeiro se o processo já está encerrado e depois se há prazo em aberto.
+- Ao recusar excluir, encerrar ou reabrir (409), a mensagem diz o motivo.
 
 ### Prazos
 
@@ -189,4 +194,5 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 - **Confirmações só na tela:** quem usar a API direto não verá os avisos.
 - **Sem login:** qualquer pessoa com acesso ao computador usa o sistema. Por isso, ele deve rodar só localmente e com dados fictícios.
 - **Processo sem nenhum prazo pode ser encerrado,** porque não tem prazo em aberto.
-- **Encerrar o processo no instante em que alguém salva um prazo nele:** a verificação do status pode não perceber, e o prazo seria salvo em um processo encerrado. É improvável no uso local. Tratar ao criar a rota de encerrar.
+- **Encerrar o processo no instante em que alguém salva ou desmarca um prazo nele:** as rotas que verificam algo e depois gravam reservam a vez de gravar antes de verificar, com `BEGIN IMMEDIATE`. Quem chega depois espera e já vê a mudança.
+- **Espera para gravar:** dura até 5 segundos, o padrão do `sqlite3`. Depois disso, a API responde 500, sem mensagem em português, e nada é gravado. É improvável no uso local.

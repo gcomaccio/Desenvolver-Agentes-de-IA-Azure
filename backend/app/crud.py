@@ -55,6 +55,28 @@ def editar_processo(conexao, processo_id, dados):
     return buscar_processo(conexao, processo_id)
 
 
+def excluir_processo(conexao, processo_id):
+    """Exclui o processo. Se ele tiver prazos, o banco recusa (IntegrityError)."""
+    conexao.execute("DELETE FROM processos WHERE id = ?", (processo_id,))
+
+
+def mudar_status(conexao, processo_id, status):
+    """Muda o status para "ativo" ou "encerrado"."""
+    conexao.execute(
+        "UPDATE processos SET status = ? WHERE id = ?", (status, processo_id)
+    )
+    return buscar_processo(conexao, processo_id)
+
+
+def tem_prazo_em_aberto(conexao, processo_id):
+    """Diz se o processo tem algum prazo não cumprido, seja qual for a data."""
+    linha = conexao.execute(
+        "SELECT 1 FROM prazos WHERE processo_id = ? AND cumprido = 0 LIMIT 1",
+        (processo_id,),
+    ).fetchone()
+    return linha is not None
+
+
 # Começo comum das consultas de prazos. O JOIN traz o número do processo.
 SELECIONAR_PRAZOS = """
 SELECT prazos.id, prazos.processo_id, processos.numero AS numero_processo,

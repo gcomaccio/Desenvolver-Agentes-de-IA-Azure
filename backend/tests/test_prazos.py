@@ -57,7 +57,7 @@ def marcar(cliente, prazo_id, cumprido=True):
 
 
 def encerrar(processo_id):
-    """Muda o status direto no banco temporário, pois ainda não há rota para isso."""
+    """Encerra direto no banco, pois a rota recusa processo com prazo em aberto (RN-07)."""
     with database.abrir_conexao() as conexao:
         conexao.execute(
             "UPDATE processos SET status = 'encerrado' WHERE id = ?", (processo_id,)

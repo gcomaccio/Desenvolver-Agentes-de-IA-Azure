@@ -1,8 +1,10 @@
-"""Testes das rotas de processos: listar, mostrar, criar e editar.
+"""Testes das rotas de processos: listar, mostrar, criar, editar, excluir,
+encerrar e reabrir.
 
-Os resultados esperados vêm de docs/requisitos.md (US-01, US-04, RN-01, RN-02),
-de docs/arquitetura.md ("API") e de seis escolhas aprovadas pelo usuário, que
-estão em "Escolhas da implementação", no mesmo documento:
+Os resultados esperados vêm de docs/requisitos.md (US-01, US-04, US-05, US-06,
+RN-01, RN-02, RN-05 a RN-08), de docs/arquitetura.md ("API" e "Decisões e riscos")
+e de nove escolhas aprovadas pelo usuário, que estão em "Escolhas da
+implementação", no mesmo documento:
 
 1. Processo encerrado pode ser editado e continua encerrado.
 2. Espaços nas pontas do número e do procurador responsável são retirados.
@@ -10,13 +12,22 @@ estão em "Escolhas da implementação", no mesmo documento:
 4. O erro 422 traz "detail" (mensagem) e "campos" (mensagem de cada campo).
 5. A busca por número ignora os espaços das pontas do trecho, mas não os do meio.
 6. Identificador menor que 1 dá 422.
+7. Encerrar processo já encerrado e reabrir processo já ativo dão 409.
+8. Encerrar e reabrir devolvem o processo completo, e só o status muda.
+9. Processo encerrado sem prazos pode ser excluído.
+
+Em todos os testes, hoje é 10/01/2026, como no exemplo da RN-05.
 """
+
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import database
-from backend.app.main import app
+from backend.app import crud, database, main
 
 DADOS = {
     "numero": "123",
@@ -38,9 +49,10 @@ AUSENTE = object()  # indica que o campo não deve ser enviado
 
 @pytest.fixture
 def cliente(tmp_path, monkeypatch):
-    """API ligada a um banco temporário, novo em cada teste."""
+    """API ligada a um banco temporário, novo em cada teste, com o dia fixo."""
     monkeypatch.setattr(database, "CAMINHO_BANCO", tmp_path / "teste.db")
-    with TestClient(app) as cliente:
+    monkeypatch.setattr(main, "data_de_hoje", lambda: date(2026, 1, 10))
+    with TestClient(main.app) as cliente:
         yield cliente
 
 
@@ -51,16 +63,33 @@ def criar(cliente, **mudancas):
     return resposta.json()
 
 
-def encerrar(processo_id):
-    """Muda o status direto no banco temporário, pois ainda não há rota para isso."""
-    with database.abrir_conexao() as conexao:
-        conexao.execute(
-            "UPDATE processos SET status = 'encerrado' WHERE id = ?", (processo_id,)
-        )
+def criar_prazo(cliente, processo_id, data_limite="2026-01-18", cumprido=False):
+    """Prepara o teste: cria um prazo, marca se for o caso, e o devolve."""
+    resposta = cliente.post(
+        f"/processos/{processo_id}/prazos",
+        json={"descricao": "Contestação", "data_limite": data_limite},
+    )
+    assert resposta.status_code == 201, resposta.text
+    if cumprido:
+        rota = f"/prazos/{resposta.json()['id']}/cumprido"
+        resposta = cliente.post(rota, json={"cumprido": True})
+        assert resposta.status_code == 200, resposta.text
+    return resposta.json()
+
+
+def encerrar(cliente, processo_id):
+    """Prepara o teste: encerra o processo pela API e o devolve."""
+    resposta = cliente.post(f"/processos/{processo_id}/encerrar")
+    assert resposta.status_code == 200, resposta.text
+    return resposta.json()
 
 
 def listar(cliente):
     return cliente.get("/processos").json()
+
+
+def listar_prazos(cliente):
+    return cliente.get("/prazos").json()
 
 
 def conferir_erro(resposta, codigo):
@@ -310,7 +339,7 @@ def test_editar_com_id_0_devolve_422(cliente):
 # Escolha 1.
 def test_editar_processo_encerrado_salva_e_continua_encerrado(cliente):
     processo = criar(cliente)
-    encerrar(processo["id"])
+    encerrar(cliente, processo["id"])
 
     resposta = cliente.put(
         f"/processos/{processo['id']}", json=DADOS | {"numero": "456"}
@@ -362,3 +391,305 @@ def test_busca_mostra_so_os_processos_com_o_trecho(cliente, trecho, esperados):
     encontrados = [processo["numero"] for processo in resposta.json()]
     assert len(encontrados) == len(esperados)
     assert set(encontrados) == esperados
+
+
+# --- Excluir (US-05, RN-08) ---
+
+
+# O outro processo tem prazo: ele não impede a exclusão nem é afetado por ela.
+@pytest.mark.parametrize(
+    "encerrado",
+    [pytest.param(False, id="ativo"), pytest.param(True, id="encerrado")],  # escolha 9
+)
+def test_excluir_processo_sem_prazos_remove_so_o_pedido(cliente, encerrado):
+    outro = criar(cliente, numero="111")
+    prazo_do_outro = criar_prazo(cliente, outro["id"])
+    processo = criar(cliente, numero="222")
+    if encerrado:
+        encerrar(cliente, processo["id"])
+
+    resposta = cliente.delete(f"/processos/{processo['id']}")
+
+    assert resposta.status_code == 204
+    assert resposta.content == b""
+    assert listar(cliente) == [outro]
+    assert listar_prazos(cliente) == [prazo_do_outro]
+
+
+@pytest.mark.parametrize(
+    "cumprido, encerrado",
+    [
+        pytest.param(False, False, id="prazo_em_aberto"),
+        pytest.param(True, False, id="prazo_cumprido"),
+        pytest.param(True, True, id="prazo_cumprido_em_processo_encerrado"),
+    ],
+)
+def test_excluir_processo_com_prazo_devolve_409_e_nada_muda(cliente, cumprido, encerrado):
+    processo = criar(cliente)
+    prazo = criar_prazo(cliente, processo["id"], cumprido=cumprido)
+    if encerrado:
+        processo = encerrar(cliente, processo["id"])
+
+    resposta = cliente.delete(f"/processos/{processo['id']}")
+
+    conferir_erro(resposta, 409)
+    assert "prazo" in resposta.json()["detail"]  # US-05: mostra o motivo
+    assert listar(cliente) == [processo]
+    assert listar_prazos(cliente) == [prazo]
+
+
+# --- Encerrar (US-06, RN-07) ---
+
+
+# Escolha 8. O prazo em aberto é de outro processo, então não impede.
+@pytest.mark.parametrize(
+    "datas_dos_cumpridos",
+    [
+        pytest.param([], id="sem_prazos"),
+        # Sem a marcação, estes prazos estariam vencido e pendente.
+        pytest.param(["2026-01-09", "2026-01-18"], id="so_com_cumpridos"),
+    ],
+)
+def test_encerrar_sem_prazo_em_aberto_muda_so_o_status_do_pedido(
+    cliente, datas_dos_cumpridos
+):
+    outro = criar(cliente, numero="111")
+    criar_prazo(cliente, outro["id"])
+    processo = criar(cliente, numero="222")
+    for data_limite in datas_dos_cumpridos:
+        criar_prazo(cliente, processo["id"], data_limite, cumprido=True)
+    prazos = listar_prazos(cliente)
+
+    resposta = cliente.post(f"/processos/{processo['id']}/encerrar")
+
+    assert resposta.status_code == 200
+    encerrado = processo | {"status": "encerrado"}
+    assert resposta.json() == encerrado
+    assert listar(cliente) == [outro, encerrado]
+    assert listar_prazos(cliente) == prazos
+
+
+# As datas são os limites da RN-05.
+@pytest.mark.parametrize(
+    "data_limite, situacao",
+    [
+        ("2026-01-09", "vencido"),
+        ("2026-01-10", "perto_de_vencer"),
+        ("2026-01-17", "perto_de_vencer"),
+        ("2026-01-18", "pendente"),
+    ],
+)
+@pytest.mark.parametrize(
+    "com_cumprido",
+    [pytest.param(False, id="sozinho"), pytest.param(True, id="junto_de_um_cumprido")],
+)
+def test_encerrar_com_prazo_em_aberto_devolve_409_e_continua_ativo(
+    cliente, com_cumprido, data_limite, situacao
+):
+    processo = criar(cliente)
+    if com_cumprido:
+        criar_prazo(cliente, processo["id"], cumprido=True)
+    assert criar_prazo(cliente, processo["id"], data_limite)["situacao"] == situacao
+    prazos = listar_prazos(cliente)
+
+    resposta = cliente.post(f"/processos/{processo['id']}/encerrar")
+
+    conferir_erro(resposta, 409)
+    assert "prazo" in resposta.json()["detail"]
+    assert listar(cliente) == [processo]
+    assert listar_prazos(cliente) == prazos
+
+
+# --- Reabrir (US-06) ---
+
+
+# Escolha 8. O processo volta a ser igual ao que era antes de encerrar.
+def test_reabrir_volta_so_o_processo_pedido_para_ativo(cliente):
+    outro = encerrar(cliente, criar(cliente, numero="111")["id"])
+    processo = criar(cliente, numero="222")
+    prazo = criar_prazo(cliente, processo["id"], cumprido=True)
+    encerrar(cliente, processo["id"])
+
+    resposta = cliente.post(f"/processos/{processo['id']}/reabrir")
+
+    assert resposta.status_code == 200
+    assert resposta.json() == processo
+    assert listar(cliente) == [outro, processo]
+    assert listar_prazos(cliente) == [prazo]
+
+
+# Escolha 7.
+@pytest.mark.parametrize("acao, encerrado", [("encerrar", True), ("reabrir", False)])
+def test_repetir_o_status_atual_devolve_409_e_nada_muda(cliente, acao, encerrado):
+    processo = criar(cliente)
+    if encerrado:
+        processo = encerrar(cliente, processo["id"])
+
+    conferir_erro(cliente.post(f"/processos/{processo['id']}/{acao}"), 409)
+
+    assert listar(cliente) == [processo]
+
+
+# US-06 e RN-06: o ciclo completo, só pela API.
+def test_ciclo_encerrar_tentar_criar_prazo_reabrir_e_criar(cliente):
+    processo = criar(cliente)
+    rota = f"/processos/{processo['id']}"
+    dados = {"descricao": "Recurso", "data_limite": "2026-01-18"}
+
+    assert cliente.post(f"{rota}/encerrar").status_code == 200
+    conferir_erro(cliente.post(f"{rota}/prazos", json=dados), 409)
+    assert listar_prazos(cliente) == []
+
+    assert cliente.post(f"{rota}/reabrir").status_code == 200
+    resposta = cliente.post(f"{rota}/prazos", json=dados)
+    assert resposta.status_code == 201
+    assert listar_prazos(cliente) == [resposta.json()]
+    assert listar(cliente) == [processo]
+
+
+# --- Identificador nas rotas de excluir, encerrar e reabrir ---
+
+
+@pytest.mark.parametrize(
+    "metodo, rota",
+    [
+        pytest.param("DELETE", "/processos/{}", id="excluir"),
+        pytest.param("POST", "/processos/{}/encerrar", id="encerrar"),
+        pytest.param("POST", "/processos/{}/reabrir", id="reabrir"),
+    ],
+)
+@pytest.mark.parametrize(
+    "processo_id, codigo",
+    [
+        pytest.param(999, 404, id="que_nao_existe"),
+        pytest.param(0, 422, id="menor_que_1"),  # escolha 6
+    ],
+)
+def test_id_invalido_devolve_erro_e_nada_muda(cliente, metodo, rota, processo_id, codigo):
+    processo = criar(cliente)
+
+    conferir_erro(cliente.request(metodo, rota.format(processo_id)), codigo)
+
+    assert listar(cliente) == [processo]
+
+
+# --- Encerrar no mesmo instante em que alguém mexe em um prazo ---
+
+LIMITE = 10  # segundos. Só é atingido se algo der errado, para o teste não travar.
+
+# Cada caso: a função que grava o prazo, o pedido, se já existe um prazo cumprido
+# antes, o que muda nesse prazo e o código de encerrar quando o prazo chega primeiro.
+# Editar não desmarca o prazo. Por isso, depois de editar ainda dá para encerrar.
+MUDANCAS_DE_PRAZO = pytest.mark.parametrize(
+    "gravacao, metodo, rota, dados, tem_prazo, mudanca, codigo_de_encerrar",
+    [
+        pytest.param(
+            "criar_prazo", "POST", "/processos/1/prazos",
+            {"descricao": "Recurso", "data_limite": "2026-01-18"},
+            False, None, 409, id="criar",
+        ),
+        pytest.param(
+            "editar_prazo", "PUT", "/prazos/1",
+            {"descricao": "Recurso", "data_limite": "2026-01-18"},
+            True, {"descricao": "Recurso"}, 200, id="editar",
+        ),
+        pytest.param(
+            "marcar_prazo", "POST", "/prazos/1/cumprido", {"cumprido": False},
+            True, {"cumprido": False, "situacao": "pendente"}, 409, id="desmarcar",
+        ),
+    ],
+)
+
+
+def pedir_ao_mesmo_tempo(monkeypatch, gravacao, primeiro, segundo):
+    """Faz o segundo pedido quando o primeiro já verificou tudo, mas ainda não gravou.
+
+    gravacao é o nome da função de crud.py com que o primeiro pedido grava. Ela só
+    continua quando o segundo pedido termina ou fica esperando a vez no banco. Assim,
+    o conflito acontece sempre, sem depender de sorte.
+
+    Devolve as duas respostas e se o segundo terminou antes de o primeiro gravar.
+    """
+    gravar = getattr(crud, gravacao)
+    conectar = sqlite3.connect
+    pode_continuar = Event()
+    andamento = {}
+
+    def avisar_espera(comando):
+        # O SQLite chama esta função antes de cada comando do segundo pedido. Se o
+        # primeiro não reservou o banco, não há espera: o segundo vai até o fim.
+        if andamento["reservado"] and comando.startswith("BEGIN IMMEDIATE"):
+            pode_continuar.set()
+
+    def conectar_com_aviso(*args, **opcoes):
+        conexao = conectar(*args, **opcoes)
+        conexao.set_trace_callback(avisar_espera)
+        return conexao
+
+    def gravar_depois_do_segundo(conexao, *args):
+        andamento["reservado"] = conexao.in_transaction
+        # A conexão do primeiro já está aberta. Só a do segundo terá o aviso.
+        monkeypatch.setattr(sqlite3, "connect", conectar_com_aviso)
+        futuro = andamento["segundo"] = executor.submit(segundo)
+        futuro.add_done_callback(lambda _: pode_continuar.set())
+        pode_continuar.wait(LIMITE / 5)
+        andamento["terminou_antes"] = futuro.done()
+        return gravar(conexao, *args)
+
+    monkeypatch.setattr(crud, gravacao, gravar_depois_do_segundo)
+    with ThreadPoolExecutor() as executor:
+        resposta = primeiro()
+        resposta_do_segundo = andamento["segundo"].result(timeout=LIMITE)
+    return resposta, resposta_do_segundo, andamento["terminou_antes"]
+
+
+# RN-06, RN-07 e "Decisões e riscos" da arquitetura.
+@MUDANCAS_DE_PRAZO
+def test_encerrar_chega_primeiro_e_o_prazo_e_recusado(
+    cliente, monkeypatch, gravacao, metodo, rota, dados, tem_prazo, mudanca,
+    codigo_de_encerrar,
+):
+    processo = criar(cliente)
+    if tem_prazo:
+        criar_prazo(cliente, processo["id"], cumprido=True)
+    prazos = listar_prazos(cliente)
+
+    encerramento, prazo, prazo_terminou_antes = pedir_ao_mesmo_tempo(
+        monkeypatch,
+        "mudar_status",
+        primeiro=lambda: cliente.post("/processos/1/encerrar"),
+        segundo=lambda: cliente.request(metodo, rota, json=dados),
+    )
+
+    assert encerramento.status_code == 200
+    conferir_erro(prazo, 409)
+    assert listar(cliente) == [processo | {"status": "encerrado"}]
+    assert listar_prazos(cliente) == prazos
+    assert not prazo_terminou_antes
+
+
+@MUDANCAS_DE_PRAZO
+def test_prazo_chega_primeiro_e_encerrar_ja_ve_a_mudanca(
+    cliente, monkeypatch, gravacao, metodo, rota, dados, tem_prazo, mudanca,
+    codigo_de_encerrar,
+):
+    processo = criar(cliente)
+    if tem_prazo:
+        antigo = criar_prazo(cliente, processo["id"], cumprido=True)
+
+    prazo, encerramento, encerrar_terminou_antes = pedir_ao_mesmo_tempo(
+        monkeypatch,
+        gravacao,
+        primeiro=lambda: cliente.request(metodo, rota, json=dados),
+        segundo=lambda: cliente.post("/processos/1/encerrar"),
+    )
+
+    assert prazo.is_success, prazo.text
+    if tem_prazo:
+        assert prazo.json() == antigo | mudanca
+    assert listar_prazos(cliente) == [prazo.json()]
+    assert encerramento.status_code == codigo_de_encerrar
+    status = "encerrado" if codigo_de_encerrar == 200 else "ativo"
+    assert listar(cliente) == [processo | {"status": status}]
+    # No caso de editar, só esta conferência percebe a falta da trava.
+    assert not encerrar_terminou_antes

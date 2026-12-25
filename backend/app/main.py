@@ -22,6 +22,12 @@ from backend.app.schemas import (
 PROCESSO_NAO_ENCONTRADO = "Processo não encontrado."
 PRAZO_NAO_ENCONTRADO = "Prazo não encontrado."
 NUMERO_DUPLICADO = "Já existe um processo com este número."
+PROCESSO_COM_PRAZOS = "Este processo não pode ser excluído, porque tem prazos."
+PROCESSO_COM_PRAZO_EM_ABERTO = (
+    "Este processo não pode ser encerrado, porque tem prazo não cumprido."
+)
+PROCESSO_JA_ENCERRADO = "Este processo já está encerrado."
+PROCESSO_JA_ATIVO = "Este processo já está ativo."
 
 # Nome de cada campo como aparece nas mensagens.
 NOMES_DOS_CAMPOS = {
@@ -88,6 +94,14 @@ async def responder_dados_invalidos(request, excecao):
     return JSONResponse(status_code=422, content={"detail": mensagem, "campos": campos})
 
 
+def exigir_processo(conexao, processo_id):
+    """Devolve o processo ou responde 404."""
+    processo = crud.buscar_processo(conexao, processo_id)
+    if processo is None:
+        raise HTTPException(404, PROCESSO_NAO_ENCONTRADO)
+    return processo
+
+
 @app.get("/processos")
 def listar_processos(numero_parcial: str = ""):
     # O número é salvo sem espaços nas pontas. Por isso, a busca também os retira.
@@ -129,6 +143,40 @@ def editar_processo(processo_id: Identificador, dados: ProcessoEntrada):
     return processo
 
 
+# As rotas que verificam algo e depois gravam usam reservar_escrita=True. Assim,
+# o processo não é encerrado no meio da gravação de um prazo, nem o contrário.
+
+
+@app.delete("/processos/{processo_id}", status_code=204)
+def excluir_processo(processo_id: Identificador):
+    try:
+        with abrir_conexao(reservar_escrita=True) as conexao:
+            exigir_processo(conexao, processo_id)
+            crud.excluir_processo(conexao, processo_id)
+    except sqlite3.IntegrityError:  # ON DELETE RESTRICT: há prazos (RN-08)
+        raise HTTPException(409, PROCESSO_COM_PRAZOS)
+
+
+@app.post("/processos/{processo_id}/encerrar")
+def encerrar_processo(processo_id: Identificador):
+    with abrir_conexao(reservar_escrita=True) as conexao:
+        processo = exigir_processo(conexao, processo_id)
+        if processo["status"] == "encerrado":
+            raise HTTPException(409, PROCESSO_JA_ENCERRADO)
+        if crud.tem_prazo_em_aberto(conexao, processo_id):  # RN-07
+            raise HTTPException(409, PROCESSO_COM_PRAZO_EM_ABERTO)
+        return crud.mudar_status(conexao, processo_id, "encerrado")
+
+
+@app.post("/processos/{processo_id}/reabrir")
+def reabrir_processo(processo_id: Identificador):
+    with abrir_conexao(reservar_escrita=True) as conexao:
+        processo = exigir_processo(conexao, processo_id)
+        if processo["status"] == "ativo":
+            raise HTTPException(409, PROCESSO_JA_ATIVO)
+        return crud.mudar_status(conexao, processo_id, "ativo")
+
+
 # --- Prazos ---
 
 
@@ -149,14 +197,6 @@ def filtrar_por_situacao(prazos, situacao):
     hoje = data_de_hoje()
     prazos = [incluir_situacao(prazo, hoje) for prazo in prazos]
     return [prazo for prazo in prazos if situacao in ("", prazo["situacao"])]
-
-
-def exigir_processo(conexao, processo_id):
-    """Devolve o processo ou responde 404."""
-    processo = crud.buscar_processo(conexao, processo_id)
-    if processo is None:
-        raise HTTPException(404, PROCESSO_NAO_ENCONTRADO)
-    return processo
 
 
 def exigir_prazo(conexao, prazo_id):
@@ -193,7 +233,7 @@ def listar_prazos_do_processo(
 
 @app.post("/processos/{processo_id}/prazos", status_code=201)
 def criar_prazo(processo_id: Identificador, dados: PrazoEntrada):
-    with abrir_conexao() as conexao:
+    with abrir_conexao(reservar_escrita=True) as conexao:
         exigir_processo_ativo(conexao, processo_id, "criar")
         prazo = crud.criar_prazo(conexao, processo_id, dados)
     return incluir_situacao(prazo, data_de_hoje())
@@ -201,7 +241,7 @@ def criar_prazo(processo_id: Identificador, dados: PrazoEntrada):
 
 @app.put("/prazos/{prazo_id}")
 def editar_prazo(prazo_id: Identificador, dados: PrazoEntrada):
-    with abrir_conexao() as conexao:
+    with abrir_conexao(reservar_escrita=True) as conexao:
         prazo = exigir_prazo(conexao, prazo_id)
         exigir_processo_ativo(conexao, prazo["processo_id"], "editar")
         prazo = crud.editar_prazo(conexao, prazo_id, dados)
@@ -210,7 +250,7 @@ def editar_prazo(prazo_id: Identificador, dados: PrazoEntrada):
 
 @app.delete("/prazos/{prazo_id}", status_code=204)
 def excluir_prazo(prazo_id: Identificador):
-    with abrir_conexao() as conexao:
+    with abrir_conexao(reservar_escrita=True) as conexao:
         prazo = exigir_prazo(conexao, prazo_id)
         exigir_processo_ativo(conexao, prazo["processo_id"], "excluir")
         crud.excluir_prazo(conexao, prazo_id)
@@ -218,7 +258,7 @@ def excluir_prazo(prazo_id: Identificador):
 
 @app.post("/prazos/{prazo_id}/cumprido")
 def marcar_prazo(prazo_id: Identificador, dados: CumpridoEntrada):
-    with abrir_conexao() as conexao:
+    with abrir_conexao(reservar_escrita=True) as conexao:
         prazo = exigir_prazo(conexao, prazo_id)
         # A RN-06 proíbe só desmarcar. Marcar continua permitido.
         if not dados.cumprido:
