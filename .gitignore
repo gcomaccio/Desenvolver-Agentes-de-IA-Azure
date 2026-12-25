@@ -11,3 +11,6 @@ __pycache__/
 # Ferramentas
 .azure/
 .DS_Store
+
+# Banco de dados local
+*.db

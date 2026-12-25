@@ -1,0 +1,12 @@
+def calcular_situacao(data_limite, cumprido, hoje):
+    """Devolve a situação do prazo (RN-05). As datas são do tipo date."""
+    if cumprido:
+        return "cumprido"
+
+    dias_restantes = (data_limite - hoje).days
+
+    if dias_restantes < 0:
+        return "vencido"
+    if dias_restantes <= 7:
+        return "perto_de_vencer"
+    return "pendente"
