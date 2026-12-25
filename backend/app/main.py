@@ -2,6 +2,7 @@
 
 import sqlite3
 from contextlib import asynccontextmanager
+from datetime import date
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Path
@@ -10,9 +11,16 @@ from fastapi.responses import JSONResponse
 
 from backend.app import crud
 from backend.app.database import abrir_conexao, criar_tabelas
-from backend.app.schemas import ProcessoEntrada
+from backend.app.regras import calcular_situacao
+from backend.app.schemas import (
+    CumpridoEntrada,
+    FiltroSituacao,
+    PrazoEntrada,
+    ProcessoEntrada,
+)
 
 PROCESSO_NAO_ENCONTRADO = "Processo não encontrado."
+PRAZO_NAO_ENCONTRADO = "Prazo não encontrado."
 NUMERO_DUPLICADO = "Já existe um processo com este número."
 
 # Nome de cada campo como aparece nas mensagens.
@@ -22,11 +30,16 @@ NOMES_DOS_CAMPOS = {
     "data_abertura": "data de abertura",
     "procurador_responsavel": "procurador responsável",
     "processo_id": "identificador do processo",
+    "descricao": "descrição",
+    "data_limite": "data limite",
+    "cumprido": "cumprido",
+    "situacao": "situação",
+    "prazo_id": "identificador do prazo",
 }
 
 # Os ids começam em 1. O limite de cima é o maior inteiro que o SQLite guarda:
 # acima dele, a consulta falharia.
-IdProcesso = Annotated[int, Path(ge=1, le=2**63 - 1)]
+Identificador = Annotated[int, Path(ge=1, le=2**63 - 1)]
 
 
 @asynccontextmanager
@@ -42,6 +55,11 @@ app = FastAPI(title="Controle de prazos", lifespan=ao_iniciar)
 def descrever_erro(campo, erro):
     """Monta a mensagem em português para um campo inválido."""
     nome = NOMES_DOS_CAMPOS[campo]
+    if campo == "situacao":  # é um filtro opcional, então nunca falta preencher
+        return (
+            "O filtro situação deve ser pendente, perto_de_vencer, vencido ou cumprido."
+        )
+
     valor = erro["input"]
     vazio = valor is None or (isinstance(valor, str) and not valor.strip())
 
@@ -49,8 +67,10 @@ def descrever_erro(campo, erro):
         return f"Preencha o campo {nome}."
     if campo == "tipo":
         return "O campo tipo deve ser cível, trabalhista ou tributário."
-    if campo == "data_abertura":
-        return "O campo data de abertura deve ter uma data válida, no formato AAAA-MM-DD."
+    if campo in ("data_abertura", "data_limite"):
+        return f"O campo {nome} deve ter uma data válida, no formato AAAA-MM-DD."
+    if campo == "cumprido":
+        return "O campo cumprido deve ser verdadeiro (true) ou falso (false)."
     return f"O campo {nome} tem um valor inválido."
 
 
@@ -76,7 +96,7 @@ def listar_processos(numero_parcial: str = ""):
 
 
 @app.get("/processos/{processo_id}")
-def mostrar_processo(processo_id: IdProcesso):
+def mostrar_processo(processo_id: Identificador):
     with abrir_conexao() as conexao:
         processo = crud.buscar_processo(conexao, processo_id)
     if processo is None:
@@ -98,7 +118,7 @@ def criar_processo(dados: ProcessoEntrada):
 
 
 @app.put("/processos/{processo_id}")
-def editar_processo(processo_id: IdProcesso, dados: ProcessoEntrada):
+def editar_processo(processo_id: Identificador, dados: ProcessoEntrada):
     try:
         with abrir_conexao() as conexao:
             processo = crud.editar_processo(conexao, processo_id, dados)
@@ -107,3 +127,101 @@ def editar_processo(processo_id: IdProcesso, dados: ProcessoEntrada):
     if processo is None:
         raise HTTPException(404, PROCESSO_NAO_ENCONTRADO)
     return processo
+
+
+# --- Prazos ---
+
+
+def data_de_hoje():
+    """Única origem da data atual. Os testes podem trocar esta função."""
+    return date.today()
+
+
+def incluir_situacao(prazo, hoje):
+    """Devolve o prazo com a situação, calculada a cada consulta (RN-04)."""
+    data_limite = date.fromisoformat(prazo["data_limite"])
+    situacao = calcular_situacao(data_limite, prazo["cumprido"], hoje)
+    return prazo | {"situacao": situacao}
+
+
+def filtrar_por_situacao(prazos, situacao):
+    """Inclui a situação em cada prazo e aplica o filtro. Filtro vazio mostra todos."""
+    hoje = data_de_hoje()
+    prazos = [incluir_situacao(prazo, hoje) for prazo in prazos]
+    return [prazo for prazo in prazos if situacao in ("", prazo["situacao"])]
+
+
+def exigir_processo(conexao, processo_id):
+    """Devolve o processo ou responde 404."""
+    processo = crud.buscar_processo(conexao, processo_id)
+    if processo is None:
+        raise HTTPException(404, PROCESSO_NAO_ENCONTRADO)
+    return processo
+
+
+def exigir_prazo(conexao, prazo_id):
+    """Devolve o prazo ou responde 404."""
+    prazo = crud.buscar_prazo(conexao, prazo_id)
+    if prazo is None:
+        raise HTTPException(404, PRAZO_NAO_ENCONTRADO)
+    return prazo
+
+
+def exigir_processo_ativo(conexao, processo_id, acao):
+    """Responde 404 se o processo não existir e 409 se estiver encerrado (RN-06)."""
+    processo = exigir_processo(conexao, processo_id)
+    if processo["status"] == "encerrado":
+        raise HTTPException(409, f"Processo encerrado não permite {acao} prazos.")
+
+
+@app.get("/prazos")
+def listar_prazos(situacao: FiltroSituacao = ""):
+    with abrir_conexao() as conexao:
+        prazos = crud.listar_prazos(conexao)
+    return filtrar_por_situacao(prazos, situacao)
+
+
+@app.get("/processos/{processo_id}/prazos")
+def listar_prazos_do_processo(
+    processo_id: Identificador, situacao: FiltroSituacao = ""
+):
+    with abrir_conexao() as conexao:
+        exigir_processo(conexao, processo_id)
+        prazos = crud.listar_prazos_do_processo(conexao, processo_id)
+    return filtrar_por_situacao(prazos, situacao)
+
+
+@app.post("/processos/{processo_id}/prazos", status_code=201)
+def criar_prazo(processo_id: Identificador, dados: PrazoEntrada):
+    with abrir_conexao() as conexao:
+        exigir_processo_ativo(conexao, processo_id, "criar")
+        prazo = crud.criar_prazo(conexao, processo_id, dados)
+    return incluir_situacao(prazo, data_de_hoje())
+
+
+@app.put("/prazos/{prazo_id}")
+def editar_prazo(prazo_id: Identificador, dados: PrazoEntrada):
+    with abrir_conexao() as conexao:
+        prazo = exigir_prazo(conexao, prazo_id)
+        exigir_processo_ativo(conexao, prazo["processo_id"], "editar")
+        prazo = crud.editar_prazo(conexao, prazo_id, dados)
+    return incluir_situacao(prazo, data_de_hoje())
+
+
+@app.delete("/prazos/{prazo_id}", status_code=204)
+def excluir_prazo(prazo_id: Identificador):
+    with abrir_conexao() as conexao:
+        prazo = exigir_prazo(conexao, prazo_id)
+        exigir_processo_ativo(conexao, prazo["processo_id"], "excluir")
+        crud.excluir_prazo(conexao, prazo_id)
+
+
+@app.post("/prazos/{prazo_id}/cumprido")
+def marcar_prazo(prazo_id: Identificador, dados: CumpridoEntrada):
+    with abrir_conexao() as conexao:
+        prazo = exigir_prazo(conexao, prazo_id)
+        # A RN-06 proíbe só desmarcar. Marcar continua permitido.
+        if not dados.cumprido:
+            exigir_processo_ativo(conexao, prazo["processo_id"], "desmarcar")
+        prazo = crud.marcar_prazo(conexao, prazo_id, dados.cumprido)
+    return incluir_situacao(prazo, data_de_hoje())

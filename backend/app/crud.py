@@ -53,3 +53,75 @@ def editar_processo(conexao, processo_id, dados):
         ),
     )
     return buscar_processo(conexao, processo_id)
+
+
+# Começo comum das consultas de prazos. O JOIN traz o número do processo.
+SELECIONAR_PRAZOS = """
+SELECT prazos.id, prazos.processo_id, processos.numero AS numero_processo,
+       prazos.descricao, prazos.data_limite, prazos.cumprido
+FROM prazos
+JOIN processos ON processos.id = prazos.processo_id
+"""
+
+
+def converter_prazo(linha):
+    """Transforma a linha em dicionário, com cumprido em True ou False."""
+    prazo = dict(linha)
+    prazo["cumprido"] = bool(prazo["cumprido"])  # o SQLite guarda 0 ou 1
+    return prazo
+
+
+def listar_prazos(conexao):
+    """Lista os prazos de todos os processos, da data mais antiga para a mais nova."""
+    linhas = conexao.execute(
+        SELECIONAR_PRAZOS + "ORDER BY prazos.data_limite, prazos.id"
+    ).fetchall()
+    return [converter_prazo(linha) for linha in linhas]
+
+
+def listar_prazos_do_processo(conexao, processo_id):
+    """Lista os prazos de um processo, da data mais antiga para a mais nova."""
+    linhas = conexao.execute(
+        SELECIONAR_PRAZOS
+        + "WHERE prazos.processo_id = ? ORDER BY prazos.data_limite, prazos.id",
+        (processo_id,),
+    ).fetchall()
+    return [converter_prazo(linha) for linha in linhas]
+
+
+def buscar_prazo(conexao, prazo_id):
+    """Devolve o prazo ou None, se ele não existir."""
+    linha = conexao.execute(
+        SELECIONAR_PRAZOS + "WHERE prazos.id = ?", (prazo_id,)
+    ).fetchone()
+    return converter_prazo(linha) if linha else None
+
+
+def criar_prazo(conexao, processo_id, dados):
+    """Cria o prazo. O banco preenche cumprido com 0."""
+    cursor = conexao.execute(
+        "INSERT INTO prazos (processo_id, descricao, data_limite) VALUES (?, ?, ?)",
+        (processo_id, dados.descricao, dados.data_limite.isoformat()),
+    )
+    return buscar_prazo(conexao, cursor.lastrowid)
+
+
+def editar_prazo(conexao, prazo_id, dados):
+    """Edita o prazo sem mexer em cumprido."""
+    conexao.execute(
+        "UPDATE prazos SET descricao = ?, data_limite = ? WHERE id = ?",
+        (dados.descricao, dados.data_limite.isoformat(), prazo_id),
+    )
+    return buscar_prazo(conexao, prazo_id)
+
+
+def excluir_prazo(conexao, prazo_id):
+    conexao.execute("DELETE FROM prazos WHERE id = ?", (prazo_id,))
+
+
+def marcar_prazo(conexao, prazo_id, cumprido):
+    """Marca (True) ou desmarca (False) o prazo como cumprido."""
+    conexao.execute(
+        "UPDATE prazos SET cumprido = ? WHERE id = ?", (cumprido, prazo_id)
+    )
+    return buscar_prazo(conexao, prazo_id)

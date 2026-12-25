@@ -162,11 +162,26 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 
 ## Escolhas da implementação
 
+### Processos
+
 - Processo encerrado pode ser editado.
 - Espaços nas pontas do número e do procurador são retirados ao salvar. Na busca por número, os espaços nas pontas do trecho também são retirados.
 - A busca e o número único diferenciam maiúsculas de minúsculas.
+
+### Prazos
+
+- **Listas:** prazos com a mesma data limite saem por `id`, do menor para o maior. Os prazos de processos encerrados também aparecem.
+- **Filtro por situação:** vazio mostra todos, valor desconhecido (inclusive com maiúscula) dá 422 e filtro sem resultado dá 200 com lista vazia.
+- **Descrição:** perde os espaços das pontas e não tem tamanho máximo.
+- **Cumprido:** só aceita `true` ou `false`. Repetir a marcação atual dá 200, sem mudança. Prazo cumprido pode ser editado e continua cumprido.
+- **Processo encerrado:** marcar é permitido, porque a RN-06 só proíbe desmarcar. Desmarcar dá sempre 409, mesmo que o prazo já esteja desmarcado.
+
+### Erros e validação
+
 - O erro 422 devolve `detail` (mensagem para a tela) e `campos` (mensagem de cada campo).
-- Identificador menor que 1 dá 422.
+- Identificador de processo ou de prazo menor que 1 dá 422.
+- Campos extras na entrada, como `status` e `situacao`, são ignorados.
+- Se houver mais de um erro, a ordem é 422, 404 e 409.
 
 ## Decisões e riscos
 
@@ -174,3 +189,4 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 - **Confirmações só na tela:** quem usar a API direto não verá os avisos.
 - **Sem login:** qualquer pessoa com acesso ao computador usa o sistema. Por isso, ele deve rodar só localmente e com dados fictícios.
 - **Processo sem nenhum prazo pode ser encerrado,** porque não tem prazo em aberto.
+- **Encerrar o processo no instante em que alguém salva um prazo nele:** a verificação do status pode não perceber, e o prazo seria salvo em um processo encerrado. É improvável no uso local. Tratar ao criar a rota de encerrar.
