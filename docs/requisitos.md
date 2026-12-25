@@ -113,4 +113,4 @@ Como procurador ou assistente, quero encerrar processos sem prazos em aberto e r
 
 ## Dúvidas em aberto
 
-Nenhuma.
+A data de abertura pode estar no futuro? Por enquanto, o sistema permite.

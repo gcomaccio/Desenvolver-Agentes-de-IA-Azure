@@ -94,7 +94,7 @@ A resposta de erro traz uma mensagem que a tela possa mostrar. No 422, ela indic
 | Rota | O que faz | Entrada | Sucesso | Erros |
 |---|---|---|---|---|
 | `GET /processos?numero_parcial=` | Lista; o filtro é opcional | | 200 | |
-| `GET /processos/{id}` | Mostra um processo | | 200 | 404 |
+| `GET /processos/{id}` | Mostra um processo | | 200 | 404, 422 |
 | `POST /processos` | Cria com status "ativo" | numero, tipo, data_abertura, procurador_responsavel | 201 | 409, 422 |
 | `PUT /processos/{id}` | Edita, sem mudar o status | numero, tipo, data_abertura, procurador_responsavel | 200 | 404, 409, 422 |
 | `DELETE /processos/{id}` | Exclui se não houver prazos | | 204 | 404, 409 |
@@ -159,6 +159,14 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 | US-04 | `GET /prazos`, `GET /processos`, `GET /processos/{id}/prazos` | Painel, Lista, Detalhe |
 | US-05 | `DELETE /processos/{id}` | Lista |
 | US-06 | `POST /processos/{id}/encerrar`, `POST /processos/{id}/reabrir` | Lista, Detalhe |
+
+## Escolhas da implementação
+
+- Processo encerrado pode ser editado.
+- Espaços nas pontas do número e do procurador são retirados ao salvar. Na busca por número, os espaços nas pontas do trecho também são retirados.
+- A busca e o número único diferenciam maiúsculas de minúsculas.
+- O erro 422 devolve `detail` (mensagem para a tela) e `campos` (mensagem de cada campo).
+- Identificador menor que 1 dá 422.
 
 ## Decisões e riscos
 
