@@ -1,0 +1,168 @@
+# Arquitetura: Sistema de Controle de Prazos para Procuradoria
+
+> Versão 1. Escrita pelo agente `arquiteto` a partir de [requisitos.md](requisitos.md) e revisada por Guilherme Comaccio.
+
+## Tecnologias
+
+| Tecnologia | Motivo |
+|---|---|
+| Python + FastAPI | API simples de criar e de testar no próprio computador |
+| Pydantic | Valida os dados recebidos. Já vem com o FastAPI |
+| SQLite, com o módulo `sqlite3` | Banco em um arquivo, sem servidor. SQL direto, sem ORM |
+| HTML, CSS e JavaScript | Telas sem framework |
+| pytest | Testes automáticos do backend |
+
+O FastAPI também entrega os arquivos da pasta `frontend`. Assim, tudo roda em um único endereço.
+
+## Estrutura de pastas
+
+```text
+backend/
+  app/
+    main.py        rotas da API e entrega do frontend
+    schemas.py     formato e validação dos dados de entrada
+    database.py    conexão e criação das tabelas
+    crud.py        consultas SQL
+    regras.py      cálculo da situação e regras de negócio
+  tests/
+    test_regras.py
+    test_processos.py
+    test_prazos.py
+frontend/
+  index.html       página única com as três telas
+  styles.css
+  script.js
+```
+
+## Banco de dados
+
+Executar `PRAGMA foreign_keys = ON` em cada conexão. Sem isso, o SQLite pode ignorar as chaves estrangeiras.
+
+### Tabela `processos`
+
+| Coluna | Definição |
+|---|---|
+| id | INTEGER PRIMARY KEY AUTOINCREMENT |
+| numero | TEXT NOT NULL UNIQUE |
+| tipo | TEXT NOT NULL CHECK (tipo IN ('cível', 'trabalhista', 'tributário')) |
+| data_abertura | DATE NOT NULL |
+| procurador_responsavel | TEXT NOT NULL |
+| status | TEXT NOT NULL DEFAULT 'ativo' CHECK (status IN ('ativo', 'encerrado')) |
+
+### Tabela `prazos`
+
+| Coluna | Definição |
+|---|---|
+| id | INTEGER PRIMARY KEY AUTOINCREMENT |
+| processo_id | INTEGER NOT NULL REFERENCES processos(id) ON DELETE RESTRICT |
+| descricao | TEXT NOT NULL |
+| data_limite | DATE NOT NULL |
+| cumprido | BOOLEAN NOT NULL DEFAULT 0 CHECK (cumprido IN (0, 1)) |
+
+### Cuidados
+
+- A situação do prazo não é guardada. Ela é calculada a cada consulta.
+- Datas são guardadas como `AAAA-MM-DD` e validadas pelo backend, porque o SQLite não tem um tipo próprio para data.
+- Texto vazio ou só com espaços é recusado pelo backend, porque `NOT NULL` aceita texto vazio.
+- Valores entram no SQL por parâmetros (`?`), nunca por junção de texto, para evitar injeção de SQL.
+
+## Cálculo da situação
+
+Função em `regras.py` que recebe a data limite, se foi cumprido e a data de hoje. Receber "hoje" como parâmetro permite testar qualquer data.
+
+| Condição, nesta ordem | Valor na API | Texto na tela |
+|---|---|---|
+| Cumprido | `cumprido` | Cumprido |
+| Data limite antes de hoje | `vencido` | Vencido |
+| Faltam de 0 a 7 dias | `perto_de_vencer` | Perto de vencer |
+| Faltam 8 dias ou mais | `pendente` | Pendente |
+
+## API
+
+### Erros
+
+| Código | Quando |
+|---|---|
+| 404 | O processo ou o prazo não existe |
+| 409 | Número duplicado ou regra de negócio que impede a ação |
+| 422 | Campo vazio, data inválida ou valor não permitido |
+
+A resposta de erro traz uma mensagem que a tela possa mostrar. No 422, ela indica o campo.
+
+### Processos
+
+| Rota | O que faz | Entrada | Sucesso | Erros |
+|---|---|---|---|---|
+| `GET /processos?numero_parcial=` | Lista; o filtro é opcional | | 200 | |
+| `GET /processos/{id}` | Mostra um processo | | 200 | 404 |
+| `POST /processos` | Cria com status "ativo" | numero, tipo, data_abertura, procurador_responsavel | 201 | 409, 422 |
+| `PUT /processos/{id}` | Edita, sem mudar o status | numero, tipo, data_abertura, procurador_responsavel | 200 | 404, 409, 422 |
+| `DELETE /processos/{id}` | Exclui se não houver prazos | | 204 | 404, 409 |
+| `POST /processos/{id}/encerrar` | Encerra se não houver prazo em aberto | | 200 | 404, 409 |
+| `POST /processos/{id}/reabrir` | Volta o status para "ativo" | | 200 | 404, 409 |
+
+### Prazos
+
+| Rota | O que faz | Entrada | Sucesso | Erros |
+|---|---|---|---|---|
+| `GET /prazos?situacao=` | Lista os prazos de todos os processos; o filtro é opcional | | 200 | 422 |
+| `GET /processos/{id}/prazos?situacao=` | Lista os prazos de um processo; o filtro é opcional | | 200 | 404, 422 |
+| `POST /processos/{id}/prazos` | Cria como não cumprido | descricao, data_limite | 201 | 404, 409, 422 |
+| `PUT /prazos/{id}` | Edita | descricao, data_limite | 200 | 404, 409, 422 |
+| `DELETE /prazos/{id}` | Exclui | | 204 | 404, 409 |
+| `POST /prazos/{id}/cumprido` | Marca ou desmarca | cumprido (verdadeiro ou falso) | 200 | 404, 409, 422 |
+
+Todo prazo devolvido inclui `id`, `processo_id`, `numero_processo`, `descricao`, `data_limite`, `cumprido` e `situacao`.
+
+## Telas
+
+### 1. Painel de prazos
+
+- Mostra os prazos de todos os processos, com número do processo, descrição, data limite e situação em cor e texto.
+- Permite filtrar por situação e marcar ou desmarcar "cumprido".
+- Rotas: `GET /prazos`, `POST /prazos/{id}/cumprido`.
+
+### 2. Lista de processos
+
+- Mostra os processos e permite buscar por parte do número, cadastrar, editar, excluir, encerrar e reabrir.
+- Rotas: as de processos.
+
+### 3. Detalhe do processo
+
+- Mostra os dados do processo e seus prazos. Permite criar, editar, excluir, marcar e desmarcar prazos, além de encerrar e reabrir o processo.
+- Rotas: `GET /processos/{id}`, `GET /processos/{id}/prazos`, as de prazos, `/encerrar` e `/reabrir`.
+
+### Confirmações feitas na tela
+
+Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumprido" e reabrir processo. Lista vazia mostra uma mensagem.
+
+## Onde cada regra é aplicada
+
+| Regra | Onde | Como |
+|---|---|---|
+| RN-01 | Banco e backend | `UNIQUE` e erro 409 |
+| RN-02 | Backend e tela | Erro 422 e aviso no campo |
+| RN-03 | Tela | Pede confirmação. A API aceita data passada |
+| RN-04 | Backend | Situação calculada, nunca recebida |
+| RN-05 | Backend | Função em `regras.py` |
+| RN-06 | Backend | Erro 409 |
+| RN-07 | Backend | Erro 409 |
+| RN-08 | Banco e backend | `ON DELETE RESTRICT` e erro 409 |
+
+## Rastreabilidade
+
+| História | Rotas | Telas |
+|---|---|---|
+| US-01 | `POST /processos`, `PUT /processos/{id}`, `GET /processos` | Lista |
+| US-02 | `POST /processos/{id}/prazos`, `PUT /prazos/{id}`, `DELETE /prazos/{id}` | Detalhe |
+| US-03 | `POST /prazos/{id}/cumprido` | Painel, Detalhe |
+| US-04 | `GET /prazos`, `GET /processos`, `GET /processos/{id}/prazos` | Painel, Lista, Detalhe |
+| US-05 | `DELETE /processos/{id}` | Lista |
+| US-06 | `POST /processos/{id}/encerrar`, `POST /processos/{id}/reabrir` | Lista, Detalhe |
+
+## Decisões e riscos
+
+- **SQL direto em vez de ORM:** menos uma ferramenta para aprender e prática de SQL.
+- **Confirmações só na tela:** quem usar a API direto não verá os avisos.
+- **Sem login:** qualquer pessoa com acesso ao computador usa o sistema. Por isso, ele deve rodar só localmente e com dados fictícios.
+- **Processo sem nenhum prazo pode ser encerrado,** porque não tem prazo em aberto.
