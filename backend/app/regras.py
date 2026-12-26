@@ -10,3 +10,8 @@ def calcular_situacao(data_limite, cumprido, hoje):
     if dias_restantes <= 7:
         return "perto_de_vencer"
     return "pendente"
+
+
+def abertura_no_futuro(data_abertura, hoje):
+    """Diz se a data de abertura é depois de hoje (RN-09). Hoje é aceito."""
+    return data_abertura > hoje

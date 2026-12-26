@@ -1,8 +1,9 @@
-"""Rotas da API."""
+"""Rotas da API e entrega do frontend."""
 
 import sqlite3
 from contextlib import asynccontextmanager
 from datetime import date
+from pathlib import Path as Caminho
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Path
@@ -11,13 +12,16 @@ from fastapi.responses import JSONResponse
 
 from backend.app import crud
 from backend.app.database import abrir_conexao, criar_tabelas
-from backend.app.regras import calcular_situacao
+from backend.app.regras import abertura_no_futuro, calcular_situacao
 from backend.app.schemas import (
     CumpridoEntrada,
     FiltroSituacao,
     PrazoEntrada,
     ProcessoEntrada,
 )
+
+# Calculada a partir deste arquivo: não depende de onde o servidor foi iniciado.
+PASTA_FRONTEND = Caminho(__file__).resolve().parents[2] / "frontend"
 
 PROCESSO_NAO_ENCONTRADO = "Processo não encontrado."
 PRAZO_NAO_ENCONTRADO = "Prazo não encontrado."
@@ -28,6 +32,7 @@ PROCESSO_COM_PRAZO_EM_ABERTO = (
 )
 PROCESSO_JA_ENCERRADO = "Este processo já está encerrado."
 PROCESSO_JA_ATIVO = "Este processo já está ativo."
+ABERTURA_NO_FUTURO = "A data de abertura não pode estar no futuro."
 
 # Nome de cada campo como aparece nas mensagens.
 NOMES_DOS_CAMPOS = {
@@ -57,9 +62,18 @@ async def ao_iniciar(app):
 
 app = FastAPI(title="Controle de prazos", lifespan=ao_iniciar)
 
+# Entrega os arquivos das telas. O FastAPI só procura na pasta quando nenhuma rota
+# da API atende o endereço.
+# fallback=None: endereço desconhecido dá 404, em vez de abrir a página inicial.
+# check_dir=False: a API pode ser importada mesmo se a pasta ainda não existir.
+app.frontend("/", directory=PASTA_FRONTEND, fallback=None, check_dir=False)
+
 
 def descrever_erro(campo, erro):
     """Monta a mensagem em português para um campo inválido."""
+    if erro["type"] == "abertura_no_futuro":
+        return ABERTURA_NO_FUTURO
+
     nome = NOMES_DOS_CAMPOS[campo]
     if campo == "situacao":  # é um filtro opcional, então nunca falta preencher
         return (
@@ -94,6 +108,26 @@ async def responder_dados_invalidos(request, excecao):
     return JSONResponse(status_code=422, content={"detail": mensagem, "campos": campos})
 
 
+def data_de_hoje():
+    """Única origem da data atual. Os testes podem trocar esta função."""
+    return date.today()
+
+
+def recusar_abertura_no_futuro(data_abertura):
+    """Responde 422 se a data de abertura for depois de hoje (RN-09).
+
+    Usa o mesmo tipo de erro da validação dos campos. Assim, a resposta é montada
+    por responder_dados_invalidos, no mesmo formato.
+    """
+    if abertura_no_futuro(data_abertura, data_de_hoje()):
+        erro = {
+            "type": "abertura_no_futuro",
+            "loc": ("body", "data_abertura"),
+            "input": data_abertura,
+        }
+        raise RequestValidationError([erro])
+
+
 def exigir_processo(conexao, processo_id):
     """Devolve o processo ou responde 404."""
     processo = crud.buscar_processo(conexao, processo_id)
@@ -118,12 +152,14 @@ def mostrar_processo(processo_id: Identificador):
     return processo
 
 
-# Nas duas rotas abaixo os dados já foram validados. Por isso, o único
+# Nas duas rotas abaixo, a data futura é recusada antes de abrir o banco.
+# Depois disso os dados já foram validados. Por isso, o único
 # IntegrityError possível é o do UNIQUE: número duplicado (RN-01).
 
 
 @app.post("/processos", status_code=201)
 def criar_processo(dados: ProcessoEntrada):
+    recusar_abertura_no_futuro(dados.data_abertura)
     try:
         with abrir_conexao() as conexao:
             return crud.criar_processo(conexao, dados)
@@ -133,6 +169,7 @@ def criar_processo(dados: ProcessoEntrada):
 
 @app.put("/processos/{processo_id}")
 def editar_processo(processo_id: Identificador, dados: ProcessoEntrada):
+    recusar_abertura_no_futuro(dados.data_abertura)
     try:
         with abrir_conexao() as conexao:
             processo = crud.editar_processo(conexao, processo_id, dados)
@@ -178,11 +215,6 @@ def reabrir_processo(processo_id: Identificador):
 
 
 # --- Prazos ---
-
-
-def data_de_hoje():
-    """Única origem da data atual. Os testes podem trocar esta função."""
-    return date.today()
 
 
 def incluir_situacao(prazo, hoje):

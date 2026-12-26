@@ -34,6 +34,7 @@ Como procurador ou assistente, quero cadastrar e editar processos, para manter o
 **Critérios de aceite**
 - Ao salvar com campo vazio, o sistema não salva e mostra qual campo falta.
 - Ao cadastrar ou editar com um número que já existe, o sistema não salva e avisa.
+- Ao cadastrar ou editar com data de abertura no futuro, o sistema não salva e avisa no campo. A data de hoje é aceita.
 - Depois de salvar, a lista mostra o processo com os dados novos.
 
 ### US-02: Cadastrar, editar e excluir prazos
@@ -110,7 +111,8 @@ Como procurador ou assistente, quero encerrar processos sem prazos em aberto e r
 - **RN-06:** processo encerrado não permite criar, editar, excluir nem desmarcar prazos. Pode ser reaberto com confirmação.
 - **RN-07:** processo com prazo pendente, perto de vencer ou vencido não pode ser encerrado.
 - **RN-08:** processo com prazos vinculados não pode ser excluído.
+- **RN-09:** a data de abertura do processo não pode estar no futuro. Pode ser hoje ou antes.
 
 ## Dúvidas em aberto
 
-A data de abertura pode estar no futuro? Por enquanto, o sistema permite.
+Nenhuma.

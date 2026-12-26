@@ -2,7 +2,7 @@
 encerrar e reabrir.
 
 Os resultados esperados vêm de docs/requisitos.md (US-01, US-04, US-05, US-06,
-RN-01, RN-02, RN-05 a RN-08), de docs/arquitetura.md ("API" e "Decisões e riscos")
+RN-01, RN-02, RN-05 a RN-09), de docs/arquitetura.md ("API" e "Decisões e riscos")
 e de nove escolhas aprovadas pelo usuário, que estão em "Escolhas da
 implementação", no mesmo documento:
 
@@ -45,6 +45,13 @@ NOMES_DOS_CAMPOS = {
 }
 
 AUSENTE = object()  # indica que o campo não deve ser enviado
+
+# RN-09: a data de abertura pode ser hoje ou antes, mas não depois.
+ABERTURAS_ACEITAS = pytest.mark.parametrize(
+    "data_abertura",
+    [pytest.param("2026-01-09", id="ontem"), pytest.param("2026-01-10", id="hoje")],
+)
+AMANHA = "2026-01-11"
 
 
 @pytest.fixture
@@ -178,7 +185,24 @@ def test_criar_ignora_status_enviado(cliente):
 
 
 def test_criar_aceita_29_de_fevereiro_em_ano_bissexto(cliente):
-    assert criar(cliente, data_abertura="2028-02-29")["data_abertura"] == "2028-02-29"
+    assert criar(cliente, data_abertura="2024-02-29")["data_abertura"] == "2024-02-29"
+
+
+# RN-09.
+@ABERTURAS_ACEITAS
+def test_criar_com_abertura_ate_hoje_salva(cliente, data_abertura):
+    processo = criar(cliente, data_abertura=data_abertura)
+
+    assert processo["data_abertura"] == data_abertura
+    assert listar(cliente) == [processo]
+
+
+def test_criar_com_abertura_amanha_indica_o_campo_e_nao_salva(cliente):
+    resposta = cliente.post("/processos", json=DADOS | {"data_abertura": AMANHA})
+
+    conferir_campos_invalidos(resposta, "data_abertura")
+    assert "futuro" in resposta.json()["detail"]
+    assert listar(cliente) == []
 
 
 # Escolha 2.
@@ -326,9 +350,43 @@ def test_editar_com_todos_os_campos_vazios_indica_todos_e_nao_salva(cliente):
     assert listar(cliente) == [processo]
 
 
+# RN-09. O processo começa com outra data, para provar que a nova foi salva.
+@ABERTURAS_ACEITAS
+def test_editar_com_abertura_ate_hoje_salva(cliente, data_abertura):
+    processo = criar(cliente, data_abertura="2026-01-02")
+
+    resposta = cliente.put(
+        f"/processos/{processo['id']}", json=DADOS | {"data_abertura": data_abertura}
+    )
+
+    assert resposta.status_code == 200
+    assert listar(cliente) == [processo | {"data_abertura": data_abertura}]
+
+
+# O número também muda no pedido: nenhum dos dois campos pode ser salvo.
+def test_editar_com_abertura_amanha_indica_o_campo_e_nao_salva(cliente):
+    processo = criar(cliente)
+
+    resposta = cliente.put(
+        f"/processos/{processo['id']}",
+        json=DADOS | {"numero": "456", "data_abertura": AMANHA},
+    )
+
+    conferir_campos_invalidos(resposta, "data_abertura")
+    assert "futuro" in resposta.json()["detail"]
+    assert listar(cliente) == [processo]
+
+
 def test_editar_processo_que_nao_existe_devolve_404_e_nao_cria(cliente):
     conferir_erro(cliente.put("/processos/999", json=DADOS), 404)
     assert listar(cliente) == []
+
+
+# Arquitetura: se houver mais de um erro, o 422 vem antes do 404.
+def test_editar_processo_que_nao_existe_com_abertura_amanha_devolve_422(cliente):
+    resposta = cliente.put("/processos/999", json=DADOS | {"data_abertura": AMANHA})
+
+    conferir_campos_invalidos(resposta, "data_abertura")
 
 
 # Escolha 6. Os dados são válidos, então o 422 só pode vir do id.

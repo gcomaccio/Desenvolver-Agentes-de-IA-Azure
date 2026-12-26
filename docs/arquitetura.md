@@ -85,7 +85,7 @@ Função em `regras.py` que recebe a data limite, se foi cumprido e a data de ho
 |---|---|
 | 404 | O processo ou o prazo não existe |
 | 409 | Número duplicado ou regra de negócio que impede a ação |
-| 422 | Campo vazio, data inválida ou valor não permitido |
+| 422 | Campo vazio, data inválida, data de abertura no futuro ou valor não permitido |
 
 A resposta de erro traz uma mensagem que a tela possa mostrar. No 422, ela indica o campo.
 
@@ -148,6 +148,7 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 | RN-06 | Backend | Erro 409 |
 | RN-07 | Backend | Erro 409 |
 | RN-08 | Banco e backend | `ON DELETE RESTRICT` e erro 409 |
+| RN-09 | Backend e tela | Erro 422 em `data_abertura`, comparando com `data_de_hoje`. A tela avisa no campo e limita o calendário até hoje, pela data local |
 
 ## Rastreabilidade
 
@@ -165,6 +166,7 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 ### Processos
 
 - Processo encerrado pode ser editado.
+- A data de abertura no futuro (RN-09) é verificada depois dos outros campos. Se houver outro erro 422, ele aparece primeiro.
 - Espaços nas pontas do número e do procurador são retirados ao salvar. Na busca por número, os espaços nas pontas do trecho também são retirados.
 - A busca e o número único diferenciam maiúsculas de minúsculas.
 - Encerrar um processo já encerrado ou reabrir um já ativo dá 409.
@@ -187,6 +189,14 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 - Identificador de processo ou de prazo menor que 1 dá 422.
 - Campos extras na entrada, como `status` e `situacao`, são ignorados.
 - Se houver mais de um erro, a ordem é 422, 404 e 409.
+
+### Telas
+
+- O mesmo formulário cadastra e edita processos.
+- Clicar em Editar substitui o que estava digitado no formulário.
+- Se duas abas editarem o mesmo processo, vale a última gravação.
+- Encerrar um processo não pede confirmação.
+- Salvar um processo limpa a busca.
 
 ## Decisões e riscos
 

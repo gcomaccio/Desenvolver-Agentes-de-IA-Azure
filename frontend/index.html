@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Controle de prazos</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Controle de prazos</h1>
+  </header>
+
+  <main>
+    <section aria-labelledby="titulo-tela">
+      <h2 id="titulo-tela">Lista de processos</h2>
+
+      <!-- O mesmo formulário cadastra e edita. -->
+      <!-- novalidate: quem valida é a API, com mensagens em português. -->
+      <!-- O "name" de cada campo é o nome usado pela API. -->
+      <form id="formulario" aria-labelledby="titulo-formulario" novalidate>
+        <h3 id="titulo-formulario">Cadastrar processo</h3>
+        <p>Todos os campos são obrigatórios.</p>
+
+        <div class="campos">
+          <div>
+            <label for="numero">Número</label>
+            <input id="numero" name="numero" type="text" autocomplete="off" aria-describedby="erro-numero">
+            <p id="erro-numero" class="erro-campo"></p>
+          </div>
+
+          <div>
+            <label for="tipo">Tipo</label>
+            <select id="tipo" name="tipo" aria-describedby="erro-tipo">
+              <option value="">Selecione</option>
+              <option value="cível">Cível</option>
+              <option value="trabalhista">Trabalhista</option>
+              <option value="tributário">Tributário</option>
+            </select>
+            <p id="erro-tipo" class="erro-campo"></p>
+          </div>
+
+          <div>
+            <label for="data_abertura">Data de abertura</label>
+            <input id="data_abertura" name="data_abertura" type="date" aria-describedby="erro-data_abertura">
+            <p id="erro-data_abertura" class="erro-campo"></p>
+          </div>
+
+          <div>
+            <label for="procurador_responsavel">Procurador responsável</label>
+            <input id="procurador_responsavel" name="procurador_responsavel" type="text" autocomplete="off" aria-describedby="erro-procurador_responsavel">
+            <p id="erro-procurador_responsavel" class="erro-campo"></p>
+          </div>
+        </div>
+
+        <button id="salvar" type="submit">Salvar</button>
+        <button id="cancelar" type="button" hidden>Cancelar edição</button>
+      </form>
+
+      <!-- A mensagem só acompanha a rolagem dentro deste bloco. Por isso, ela nunca
+           cobre o formulário, que está fora dele. -->
+      <div>
+        <!-- Resultado das ações: sucesso ou erro. -->
+        <div class="faixa-mensagem">
+          <p id="mensagem" role="status"></p>
+        </div>
+
+        <h3 id="titulo-tabela">Processos</h3>
+
+        <label for="busca">Buscar por parte do número</label>
+        <input id="busca" type="search" autocomplete="off">
+
+        <!-- Lista vazia, busca sem resultado ou falha ao carregar. -->
+        <p id="aviso-lista" role="status">Carregando...</p>
+
+        <div class="rolagem">
+          <table id="tabela" aria-labelledby="titulo-tabela" hidden>
+            <thead>
+              <tr>
+                <th scope="col">Número</th>
+                <th scope="col">Tipo</th>
+                <th scope="col">Data de abertura</th>
+                <th scope="col">Procurador responsável</th>
+                <th scope="col">Status</th>
+                <th scope="col">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="linhas"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,177 @@
+* {
+  box-sizing: border-box;
+}
+
+html {
+  /* Ao rolar até um item, deixa espaço para a mensagem fixa no topo. */
+  scroll-padding-top: 6rem;
+}
+
+body {
+  margin: 0;
+  color: #1f2933;
+  background: #f4f6f8;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+header,
+main {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+main {
+  padding-bottom: 2rem;
+}
+
+/* Campos e botões */
+
+label {
+  display: block;
+  font-weight: 600;
+}
+
+input,
+select,
+button {
+  min-height: 2.5rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid #616e7c;
+  border-radius: 4px;
+  color: inherit;
+  background: #fff;
+  font: inherit;
+}
+
+input,
+select {
+  width: 100%;
+}
+
+#busca {
+  max-width: 24rem;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover {
+  background: #e4e7eb;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+#salvar {
+  border-color: #1d4f91;
+  color: #fff;
+  background: #1d4f91;
+}
+
+:focus-visible {
+  outline: 3px solid #2f80ed;
+  outline-offset: 2px;
+}
+
+/* Formulário */
+
+form {
+  padding: 0 1rem 1rem;
+  border: 1px solid #cbd2d9;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0 1rem;
+}
+
+.erro-campo {
+  min-height: 1.5rem;
+  margin: 0 0 0.5rem;
+  color: #a61b1b;
+}
+
+[aria-invalid="true"] {
+  border: 2px solid #a61b1b;
+}
+
+/* Mensagem: fica entre o formulário e a lista e, ao rolar a lista, gruda no topo
+   da janela. A faixa tem altura zero, e a margem reserva sempre o mesmo espaço,
+   com ou sem mensagem. Assim, a tabela não muda de lugar quando ela aparece, e um
+   segundo clique não cai no botão de outro processo. */
+
+.faixa-mensagem {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 1;
+  height: 0;
+  margin: 0.5rem 0 5rem;
+}
+
+#mensagem {
+  min-height: 3.25rem;
+  margin: 0;
+  padding: 0.7rem 1rem;
+  border: 2px solid #1d4f91;
+  border-radius: 6px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+
+#mensagem:empty {
+  border-color: transparent;
+  background: none;
+  pointer-events: none; /* deixa clicar no que está atrás */
+}
+
+#mensagem.erro {
+  border-color: #a61b1b;
+  color: #a61b1b;
+}
+
+/* Tabela */
+
+.rolagem {
+  overflow-x: auto; /* em tela estreita, só a tabela rola para o lado */
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+}
+
+th,
+td {
+  padding: 0.6rem;
+  border: 1px solid #cbd2d9;
+  text-align: left;
+}
+
+thead th {
+  background: #e4e7eb;
+}
+
+tbody th {
+  font-weight: 600;
+}
+
+.inicial-maiuscula {
+  text-transform: capitalize;
+}
+
+.acoes {
+  white-space: nowrap;
+}
+
+.acoes button + button {
+  margin-left: 0.4rem;
+}
