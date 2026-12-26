@@ -13,8 +13,10 @@
   </header>
 
   <main>
-    <section aria-labelledby="titulo-tela">
-      <h2 id="titulo-tela">Lista de processos</h2>
+    <!-- Uma seção por tela. O script mostra uma por vez, conforme o endereço (#). -->
+    <!-- tabindex="-1": o título recebe o foco quando a tela muda. -->
+    <section id="tela-lista" aria-labelledby="titulo-lista">
+      <h2 id="titulo-lista" tabindex="-1">Lista de processos</h2>
 
       <!-- O mesmo formulário cadastra e edita. -->
       <!-- novalidate: quem valida é a API, com mensagens em português. -->
@@ -63,13 +65,13 @@
       <div>
         <!-- Resultado das ações: sucesso ou erro. -->
         <div class="faixa-mensagem">
-          <p id="mensagem" role="status"></p>
+          <p class="mensagem" role="status"></p>
         </div>
 
         <h3 id="titulo-tabela">Processos</h3>
 
         <label for="busca">Buscar por parte do número</label>
-        <input id="busca" type="search" autocomplete="off">
+        <input id="busca" class="filtro" type="search" autocomplete="off">
 
         <!-- Lista vazia, busca sem resultado ou falha ao carregar. -->
         <p id="aviso-lista" role="status">Carregando...</p>
@@ -86,8 +88,101 @@
                 <th scope="col">Ações</th>
               </tr>
             </thead>
-            <tbody id="linhas"></tbody>
+            <tbody></tbody>
           </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="tela-detalhe" aria-labelledby="titulo-detalhe" hidden>
+      <p><a href="#/">Voltar para a lista de processos</a></p>
+      <h2 id="titulo-detalhe" tabindex="-1">Detalhe do processo</h2>
+
+      <!-- Carregando, ou o motivo de o processo não aparecer. -->
+      <p id="aviso-detalhe" role="status">Carregando...</p>
+
+      <div id="conteudo-detalhe" hidden>
+        <dl class="dados">
+          <div>
+            <dt>Número</dt>
+            <dd id="dado-numero"></dd>
+          </div>
+          <div>
+            <dt>Tipo</dt>
+            <dd id="dado-tipo" class="inicial-maiuscula"></dd>
+          </div>
+          <div>
+            <dt>Data de abertura</dt>
+            <dd id="dado-data_abertura"></dd>
+          </div>
+          <div>
+            <dt>Procurador responsável</dt>
+            <dd id="dado-procurador_responsavel"></dd>
+          </div>
+          <div>
+            <dt>Status</dt>
+            <dd id="dado-status" class="inicial-maiuscula"></dd>
+          </div>
+        </dl>
+
+        <p id="aviso-encerrado" hidden>Processo encerrado. Para criar, editar, excluir ou desmarcar prazos, reabra o processo.</p>
+        <p><button id="mudar-status" type="button">Encerrar processo</button></p>
+
+        <form id="formulario-prazo" aria-labelledby="titulo-formulario-prazo" novalidate>
+          <h3 id="titulo-formulario-prazo">Cadastrar prazo</h3>
+          <p>Todos os campos são obrigatórios.</p>
+
+          <div class="campos">
+            <div>
+              <label for="descricao">Descrição</label>
+              <input id="descricao" name="descricao" type="text" autocomplete="off" aria-describedby="erro-descricao">
+              <p id="erro-descricao" class="erro-campo"></p>
+            </div>
+
+            <div>
+              <label for="data_limite">Data limite</label>
+              <!-- max: sem ele, o navegador aceita ano com mais de 4 números. -->
+              <input id="data_limite" name="data_limite" type="date" max="9999-12-31" aria-describedby="erro-data_limite">
+              <p id="erro-data_limite" class="erro-campo"></p>
+            </div>
+          </div>
+
+          <button id="salvar-prazo" type="submit">Salvar</button>
+          <button id="cancelar-prazo" type="button" hidden>Cancelar edição</button>
+        </form>
+
+        <div>
+          <div class="faixa-mensagem">
+            <p class="mensagem" role="status"></p>
+          </div>
+
+          <h3 id="titulo-prazos">Prazos</h3>
+
+          <label for="filtro-situacao">Filtrar por situação</label>
+          <select id="filtro-situacao" class="filtro">
+            <option value="">Todas</option>
+            <option value="vencido">Vencido</option>
+            <option value="perto_de_vencer">Perto de vencer</option>
+            <option value="pendente">Pendente</option>
+            <option value="cumprido">Cumprido</option>
+          </select>
+
+          <!-- Lista vazia, filtro sem resultado ou falha ao carregar. -->
+          <p id="aviso-prazos" role="status"></p>
+
+          <div class="rolagem">
+            <table id="tabela-prazos" aria-labelledby="titulo-prazos" hidden>
+              <thead>
+                <tr>
+                  <th scope="col">Descrição</th>
+                  <th scope="col">Data limite</th>
+                  <th scope="col">Situação</th>
+                  <th scope="col">Ações</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>

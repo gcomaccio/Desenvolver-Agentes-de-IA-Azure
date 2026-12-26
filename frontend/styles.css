@@ -50,7 +50,7 @@ select {
   width: 100%;
 }
 
-#busca {
+.filtro {
   max-width: 24rem;
 }
 
@@ -67,7 +67,7 @@ button:disabled {
   cursor: default;
 }
 
-#salvar {
+button[type="submit"] {
   border-color: #1d4f91;
   color: #fff;
   background: #1d4f91;
@@ -76,6 +76,28 @@ button:disabled {
 :focus-visible {
   outline: 3px solid #2f80ed;
   outline-offset: 2px;
+}
+
+/* Dados do processo */
+
+.dados {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 1rem;
+  margin: 0 0 1rem;
+  padding: 1rem;
+  border: 1px solid #cbd2d9;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.dados dt {
+  font-weight: 600;
+}
+
+.dados dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Formulário */
@@ -116,7 +138,7 @@ form {
   margin: 0.5rem 0 5rem;
 }
 
-#mensagem {
+.mensagem {
   min-height: 3.25rem;
   margin: 0;
   padding: 0.7rem 1rem;
@@ -126,13 +148,13 @@ form {
   overflow-wrap: anywhere;
 }
 
-#mensagem:empty {
+.mensagem:empty {
   border-color: transparent;
   background: none;
   pointer-events: none; /* deixa clicar no que está atrás */
 }
 
-#mensagem.erro {
+.mensagem.erro {
   border-color: #a61b1b;
   color: #a61b1b;
 }
@@ -174,4 +196,39 @@ tbody th {
 
 .acoes button + button {
   margin-left: 0.4rem;
+}
+
+.descricao {
+  min-width: 12rem;
+  overflow-wrap: anywhere;
+}
+
+/* Situação do prazo: sempre cor e texto. O nome da classe é o valor da API. */
+
+.situacao {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  border-radius: 4px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.vencido {
+  color: #fff;
+  background: #a61b1b;
+}
+
+.perto_de_vencer {
+  color: #1f2933;
+  background: #ffd43b;
+}
+
+.pendente {
+  color: #fff;
+  background: #616e7c;
+}
+
+.cumprido {
+  color: #fff;
+  background: #1e7b34;
 }

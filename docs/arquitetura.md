@@ -197,6 +197,10 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 - Se duas abas editarem o mesmo processo, vale a última gravação.
 - Encerrar um processo não pede confirmação.
 - Salvar um processo limpa a busca.
+- Cada tela tem um endereço com `#`. Por isso, Voltar e F5 funcionam.
+- Em processo encerrado, a tela esconde o que a RN-06 proíbe.
+- Trocar de tela descarta o que estava digitado e mantém a busca da Lista.
+- Salvar um prazo limpa o filtro.
 
 ## Decisões e riscos
 

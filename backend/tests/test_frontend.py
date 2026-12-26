@@ -99,13 +99,14 @@ def cliente_com_dados(cliente):
 
 
 class LeitorDeHtml(HTMLParser):
-    """Guarda as tags da página e os textos de títulos, links e botões."""
+    """Guarda as tags da página e os textos de títulos, links, botões, rótulos e opções."""
 
     TITULOS = ("title", "h1", "h2", "h3", "h4", "h5", "h6")
-    COM_TEXTO = (*TITULOS, "a", "button")
+    COM_TEXTO = (*TITULOS, "a", "button", "label", "option")
 
     def __init__(self, html):
         super().__init__()
+        self.html = html
         self.tags = []
         self.textos = []  # pares de tag e texto
         self._aberta = None
@@ -131,6 +132,20 @@ class LeitorDeHtml(HTMLParser):
 
     def links_e_botoes(self):
         return [texto.lower() for tag, texto in self.textos if tag in ("a", "button")]
+
+    def atributos_e_textos(self, tag_procurada):
+        """Pares de atributos e texto. Só vale para as tags de COM_TEXTO."""
+        atributos = [a for tag, a in self.tags if tag == tag_procurada]
+        textos = [texto.strip() for tag, texto in self.textos if tag == tag_procurada]
+        return list(zip(atributos, textos, strict=True))
+
+    def campos(self):
+        return [a for tag, a in self.tags if tag in ("input", "select", "textarea")]
+
+    def partes(self, tag):
+        """Uma leitura separada para cada formulário ou cada select da página."""
+        trechos = re.findall(rf"<{tag}\b.*?</{tag}>", self.html, re.DOTALL)
+        return [LeitorDeHtml(trecho) for trecho in trechos]
 
     def estilos(self):
         return [
@@ -196,22 +211,84 @@ def test_arquivos_citados_na_pagina_abrem_com_o_tipo_certo(cliente, listar, tipo
         assert resposta.content == (PASTA_FRONTEND / caminho.lstrip("/")).read_bytes()
 
 
-def test_pagina_nao_tem_as_outras_telas_nem_botoes_para_elas(cliente):
-    """Vale enquanto só existir a Lista. Mude este teste ao criar as outras telas."""
+def test_pagina_ainda_nao_tem_o_painel_nem_botoes_para_ele(cliente):
+    """Vale enquanto o Painel não existir. Mude este teste ao criar o Painel."""
     pagina = abrir_pagina(cliente)
 
     for texto in pagina.titulos() + pagina.links_e_botoes():
         assert "painel" not in texto
-        assert "detalhe" not in texto
 
 
-def test_tela_usa_as_rotas_de_processos_e_nao_as_de_prazos(cliente):
-    """Vale enquanto só existir a Lista. Mude este teste ao criar as outras telas."""
+def test_tela_usa_as_rotas_do_detalhe_e_nao_a_lista_geral_de_prazos(cliente):
+    """Vale enquanto o Painel não existir. Mude este teste ao criar o Painel.
+
+    Só o Painel usa GET /prazos, que lista os prazos de todos os processos. O Detalhe
+    usa /prazos/{id} e /processos/{id}/prazos.
+    """
     scripts = [cliente.get(urljoin("/", s)).text for s in abrir_pagina(cliente).scripts()]
     codigo = "\n".join(scripts)
+    # Um endereço que começa em /prazos e não continua com o id.
+    lista_geral = re.compile(r"""["'`]/prazos(?!/)""")
 
     assert "/processos" in codigo
-    assert "/prazos" not in codigo
+    assert "/prazos/" in codigo
+    assert lista_geral.search(codigo) is None
+
+
+def test_pagina_tem_a_tela_detalhe_com_link_para_a_lista(cliente):
+    """O endereço "#/" da Lista vem do pedido do usuário, não dos documentos."""
+    pagina = abrir_pagina(cliente)
+
+    assert any("detalhe do processo" in titulo for titulo in pagina.titulos())
+    links = [a.get("href") for a, texto in pagina.atributos_e_textos("a") if texto]
+    assert "#/" in links
+
+
+def test_filtro_tem_todas_as_situacoes_com_o_texto_da_arquitetura(cliente):
+    """US-04 e a tabela de "Cálculo da situação"."""
+    opcoes_por_select = [
+        [(a.get("value"), texto) for a, texto in select.atributos_e_textos("option")]
+        for select in abrir_pagina(cliente).partes("select")
+    ]
+    filtros = [o for o in opcoes_por_select if "vencido" in dict(o)]
+    assert filtros, "a página não tem filtro por situação"
+
+    for opcoes in filtros:
+        # Vazio mostra todos os prazos. Os documentos não definem o texto dessa opção.
+        assert dict(opcoes).get(""), "falta a opção que mostra todas as situações"
+        assert sorted(opcao for opcao in opcoes if opcao[0] != "") == [
+            ("cumprido", "Cumprido"),
+            ("pendente", "Pendente"),
+            ("perto_de_vencer", "Perto de vencer"),
+            ("vencido", "Vencido"),
+        ]
+
+
+def test_formulario_de_prazo_pede_so_os_campos_da_api(cliente):
+    """US-02 e RN-04: a situação e o cumprido não são digitados pelo usuário."""
+    formularios = [
+        sorted(campo["name"] for campo in formulario.campos() if "name" in campo)
+        for formulario in abrir_pagina(cliente).partes("form")
+    ]
+
+    assert ["data_limite", "descricao"] in formularios
+
+
+def test_todo_campo_tem_rotulo_e_os_ids_nao_se_repetem(cliente):
+    """RN-02: o aviso aparece no campo certo só se cada id existir uma única vez."""
+    pagina = abrir_pagina(cliente)
+    ids = [atributos["id"] for _, atributos in pagina.tags if "id" in atributos]
+    rotulados = {a.get("for") for a, texto in pagina.atributos_e_textos("label") if texto}
+    citados = {
+        id_citado
+        for _, atributos in pagina.tags
+        for nome in ("for", "aria-describedby", "aria-labelledby")
+        for id_citado in atributos.get(nome, "").split()
+    }
+
+    assert sorted(ids) == sorted(set(ids))
+    assert [campo for campo in pagina.campos() if campo.get("id") not in rotulados] == []
+    assert citados - set(ids) == set()
 
 
 def test_tela_nao_carrega_arquivos_de_outros_sites(cliente):
