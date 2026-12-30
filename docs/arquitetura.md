@@ -198,8 +198,12 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 - Encerrar um processo não pede confirmação.
 - Salvar um processo limpa a busca.
 - Cada tela tem um endereço com `#`. Por isso, Voltar e F5 funcionam.
-- Em processo encerrado, a tela esconde o que a RN-06 proíbe.
+- O Painel é a página inicial (`#/`), a Lista fica em `#/processos` e o Detalhe em `#/processos/{id}`. Endereço desconhecido abre o Painel.
+- O menu aparece em todas as telas. No Detalhe, ele destaca Processos.
+- Em processo encerrado, o Detalhe esconde o que a RN-06 proíbe.
+- O Painel mostra "Desmarcar cumprido" também em processo encerrado. A API recusa, e a tela mostra o motivo.
 - Trocar de tela descarta o que estava digitado e mantém a busca da Lista.
+- O filtro do Painel é mantido ao trocar de tela e volta para "Todas" com F5.
 - Salvar um prazo limpa o filtro.
 
 ## Decisões e riscos

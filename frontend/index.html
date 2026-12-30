@@ -10,12 +10,53 @@
 <body>
   <header>
     <h1>Controle de prazos</h1>
+    <!-- O script marca o link da tela atual com aria-current. -->
+    <nav aria-label="Menu principal">
+      <a id="menu-painel" href="#/">Painel</a>
+      <a id="menu-processos" href="#/processos">Processos</a>
+    </nav>
   </header>
 
   <main>
     <!-- Uma seção por tela. O script mostra uma por vez, conforme o endereço (#). -->
     <!-- tabindex="-1": o título recebe o foco quando a tela muda. -->
-    <section id="tela-lista" aria-labelledby="titulo-lista">
+    <section id="tela-painel" aria-labelledby="titulo-painel">
+      <h2 id="titulo-painel" tabindex="-1">Painel de prazos</h2>
+
+      <!-- Resultado das ações: sucesso ou erro. -->
+      <div class="faixa-mensagem">
+        <p class="mensagem" role="status"></p>
+      </div>
+
+      <label for="filtro-painel">Filtrar por situação</label>
+      <select id="filtro-painel" class="filtro" autocomplete="off">
+        <option value="">Todas</option>
+        <option value="vencido">Vencido</option>
+        <option value="perto_de_vencer">Perto de vencer</option>
+        <option value="pendente">Pendente</option>
+        <option value="cumprido">Cumprido</option>
+      </select>
+
+      <!-- Lista vazia, filtro sem resultado ou falha ao carregar. -->
+      <p id="aviso-painel" role="status">Carregando...</p>
+
+      <div class="rolagem">
+        <table id="tabela-painel" aria-labelledby="titulo-painel" hidden>
+          <thead>
+            <tr>
+              <th scope="col">Processo</th>
+              <th scope="col">Descrição</th>
+              <th scope="col">Data limite</th>
+              <th scope="col">Situação</th>
+              <th scope="col">Ações</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tela-lista" aria-labelledby="titulo-lista" hidden>
       <h2 id="titulo-lista" tabindex="-1">Lista de processos</h2>
 
       <!-- O mesmo formulário cadastra e edita. -->
@@ -63,12 +104,12 @@
       <!-- A mensagem só acompanha a rolagem dentro deste bloco. Por isso, ela nunca
            cobre o formulário, que está fora dele. -->
       <div>
+        <h3 id="titulo-tabela">Processos</h3>
+
         <!-- Resultado das ações: sucesso ou erro. -->
         <div class="faixa-mensagem">
           <p class="mensagem" role="status"></p>
         </div>
-
-        <h3 id="titulo-tabela">Processos</h3>
 
         <label for="busca">Buscar por parte do número</label>
         <input id="busca" class="filtro" type="search" autocomplete="off">
@@ -95,7 +136,7 @@
     </section>
 
     <section id="tela-detalhe" aria-labelledby="titulo-detalhe" hidden>
-      <p><a href="#/">Voltar para a lista de processos</a></p>
+      <p><a href="#/processos">Voltar para a lista de processos</a></p>
       <h2 id="titulo-detalhe" tabindex="-1">Detalhe do processo</h2>
 
       <!-- Carregando, ou o motivo de o processo não aparecer. -->
@@ -152,11 +193,11 @@
         </form>
 
         <div>
+          <h3 id="titulo-prazos">Prazos</h3>
+
           <div class="faixa-mensagem">
             <p class="mensagem" role="status"></p>
           </div>
-
-          <h3 id="titulo-prazos">Prazos</h3>
 
           <label for="filtro-situacao">Filtrar por situação</label>
           <select id="filtro-situacao" class="filtro">

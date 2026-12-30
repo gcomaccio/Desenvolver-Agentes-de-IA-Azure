@@ -99,10 +99,10 @@ def cliente_com_dados(cliente):
 
 
 class LeitorDeHtml(HTMLParser):
-    """Guarda as tags da página e os textos de títulos, links, botões, rótulos e opções."""
+    """Guarda as tags da página e os textos das tags de COM_TEXTO."""
 
     TITULOS = ("title", "h1", "h2", "h3", "h4", "h5", "h6")
-    COM_TEXTO = (*TITULOS, "a", "button", "label", "option")
+    COM_TEXTO = (*TITULOS, "a", "button", "label", "option", "th")
 
     def __init__(self, html):
         super().__init__()
@@ -127,12 +127,6 @@ class LeitorDeHtml(HTMLParser):
             tag, texto = self.textos[-1]
             self.textos[-1] = (tag, texto + dados)
 
-    def titulos(self):
-        return [texto.lower() for tag, texto in self.textos if tag in self.TITULOS]
-
-    def links_e_botoes(self):
-        return [texto.lower() for tag, texto in self.textos if tag in ("a", "button")]
-
     def atributos_e_textos(self, tag_procurada):
         """Pares de atributos e texto. Só vale para as tags de COM_TEXTO."""
         atributos = [a for tag, a in self.tags if tag == tag_procurada]
@@ -143,9 +137,20 @@ class LeitorDeHtml(HTMLParser):
         return [a for tag, a in self.tags if tag in ("input", "select", "textarea")]
 
     def partes(self, tag):
-        """Uma leitura separada para cada formulário ou cada select da página."""
+        """Uma leitura separada para cada trecho da página com esta tag."""
         trechos = re.findall(rf"<{tag}\b.*?</{tag}>", self.html, re.DOTALL)
         return [LeitorDeHtml(trecho) for trecho in trechos]
+
+    def telas(self):
+        """O título e a leitura de cada tela. Cada uma é uma section com um h2."""
+        return {
+            texto: secao
+            for secao in self.partes("section")
+            for _, texto in secao.atributos_e_textos("h2")
+        }
+
+    def links(self):
+        return [(a.get("href"), texto) for a, texto in self.atributos_e_textos("a")]
 
     def estilos(self):
         return [
@@ -184,10 +189,16 @@ def test_pagina_inicial_abre_o_index_da_pasta_frontend(cliente):
     assert resposta.content == (PASTA_FRONTEND / "index.html").read_bytes()
 
 
-def test_pagina_inicial_e_a_tela_lista_de_processos(cliente):
-    titulos = abrir_pagina(cliente).titulos()
+def test_pagina_tem_as_tres_telas_e_abre_no_painel(cliente):
+    """Abrir no Painel vem do pedido do usuário. Aqui, vale a página antes do script."""
+    telas = abrir_pagina(cliente).telas()
+    escondidas = {titulo: "hidden" in tela.tags[0][1] for titulo, tela in telas.items()}
 
-    assert any("lista de processos" in titulo for titulo in titulos), titulos
+    assert escondidas == {
+        "Painel de prazos": False,
+        "Lista de processos": True,
+        "Detalhe do processo": True,
+    }
 
 
 @pytest.mark.parametrize(
@@ -211,18 +222,18 @@ def test_arquivos_citados_na_pagina_abrem_com_o_tipo_certo(cliente, listar, tipo
         assert resposta.content == (PASTA_FRONTEND / caminho.lstrip("/")).read_bytes()
 
 
-def test_pagina_ainda_nao_tem_o_painel_nem_botoes_para_ele(cliente):
-    """Vale enquanto o Painel não existir. Mude este teste ao criar o Painel."""
+def test_menu_leva_ao_painel_e_a_lista_e_vale_para_todas_as_telas(cliente):
+    """O menu e os endereços vêm do pedido do usuário, não dos documentos."""
     pagina = abrir_pagina(cliente)
 
-    for texto in pagina.titulos() + pagina.links_e_botoes():
-        assert "painel" not in texto
+    menus = [menu.links() for menu in pagina.partes("nav")]
+    assert menus == [[("#/", "Painel"), ("#/processos", "Processos")]]
+    # Dentro de uma tela, o menu sumiria junto com ela.
+    assert [titulo for titulo, tela in pagina.telas().items() if tela.partes("nav")] == []
 
 
-def test_tela_usa_as_rotas_do_detalhe_e_nao_a_lista_geral_de_prazos(cliente):
-    """Vale enquanto o Painel não existir. Mude este teste ao criar o Painel.
-
-    Só o Painel usa GET /prazos, que lista os prazos de todos os processos. O Detalhe
+def test_script_usa_as_rotas_do_painel_e_do_detalhe(cliente):
+    """Só o Painel usa GET /prazos, que lista os prazos de todos os processos. O Detalhe
     usa /prazos/{id} e /processos/{id}/prazos.
     """
     scripts = [cliente.get(urljoin("/", s)).text for s in abrir_pagina(cliente).scripts()]
@@ -232,16 +243,30 @@ def test_tela_usa_as_rotas_do_detalhe_e_nao_a_lista_geral_de_prazos(cliente):
 
     assert "/processos" in codigo
     assert "/prazos/" in codigo
-    assert lista_geral.search(codigo) is None
+    assert lista_geral.search(codigo), "o script não busca os prazos de todos os processos"
 
 
 def test_pagina_tem_a_tela_detalhe_com_link_para_a_lista(cliente):
-    """O endereço "#/" da Lista vem do pedido do usuário, não dos documentos."""
-    pagina = abrir_pagina(cliente)
+    """O endereço "#/processos" da Lista vem do pedido do usuário, não dos documentos."""
+    telas = abrir_pagina(cliente).telas()
 
-    assert any("detalhe do processo" in titulo for titulo in pagina.titulos())
-    links = [a.get("href") for a, texto in pagina.atributos_e_textos("a") if texto]
-    assert "#/" in links
+    assert "Detalhe do processo" in telas
+    # Só os links de dentro da tela: o menu também leva à Lista.
+    enderecos = [href for href, texto in telas["Detalhe do processo"].links() if texto]
+    assert "#/processos" in enderecos
+
+
+def test_painel_tem_as_colunas_e_o_filtro_por_situacao(cliente):
+    """US-04 e "Painel de prazos". O teste seguinte confere as opções de cada filtro."""
+    telas = abrir_pagina(cliente).telas()
+    assert "Painel de prazos" in telas
+    painel = telas["Painel de prazos"]
+
+    colunas = " | ".join(texto for _, texto in painel.atributos_e_textos("th")).lower()
+    for coluna in ("processo", "descrição", "data limite", "situação"):
+        assert coluna in colunas
+    valores = [a.get("value") for a, _ in painel.atributos_e_textos("option")]
+    assert "vencido" in valores, "o Painel não tem filtro por situação"
 
 
 def test_filtro_tem_todas_as_situacoes_com_o_texto_da_arquitetura(cliente):

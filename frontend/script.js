@@ -1,4 +1,4 @@
-// Telas "Lista de processos" e "Detalhe do processo".
+// Telas "Painel de prazos", "Lista de processos" e "Detalhe do processo".
 
 const SEM_CONEXAO =
   "Não foi possível falar com o servidor. Verifique se ele está ligado e tente de novo.";
@@ -13,8 +13,12 @@ const SITUACOES = {
   cumprido: "Cumprido",
 };
 
+// Tela "Painel de prazos"
+const campoFiltroPainel = document.getElementById("filtro-painel");
+const avisoPainel = document.getElementById("aviso-painel");
+const tabelaPainel = document.getElementById("tabela-painel");
+
 // Tela "Lista de processos"
-const telaLista = document.getElementById("tela-lista");
 const formulario = document.getElementById("formulario");
 const tituloFormulario = document.getElementById("titulo-formulario");
 const campoDataAbertura = document.getElementById("data_abertura");
@@ -24,7 +28,6 @@ const avisoLista = document.getElementById("aviso-lista");
 const tabela = document.getElementById("tabela");
 
 // Tela "Detalhe do processo"
-const telaDetalhe = document.getElementById("tela-detalhe");
 const avisoDetalhe = document.getElementById("aviso-detalhe");
 const conteudoDetalhe = document.getElementById("conteudo-detalhe");
 const avisoEncerrado = document.getElementById("aviso-encerrado");
@@ -36,13 +39,50 @@ const campoFiltro = document.getElementById("filtro-situacao");
 const avisoPrazos = document.getElementById("aviso-prazos");
 const tabelaPrazos = document.getElementById("tabela-prazos");
 
-let telaAtual = telaLista;
+// O que muda de uma tela para outra:
+// - secao: a parte da página que aparece;
+// - menu e marca: o link destacado e o valor do aria-current dele. O Detalhe não tem
+//   link próprio: "true" diz que ele faz parte de Processos;
+// - filtro: recebe o foco quando o botão clicado some;
+// - conteudo e aviso: o que fica escondido, e o texto no lugar, até a API responder;
+// - carregar: a função que busca os dados.
+const telas = {
+  painel: {
+    secao: document.getElementById("tela-painel"),
+    menu: document.getElementById("menu-painel"),
+    marca: "page",
+    filtro: campoFiltroPainel,
+    conteudo: tabelaPainel,
+    aviso: avisoPainel,
+    carregar: carregarPainel,
+  },
+  lista: {
+    secao: document.getElementById("tela-lista"),
+    menu: document.getElementById("menu-processos"),
+    marca: "page",
+    filtro: campoBusca,
+    conteudo: tabela,
+    aviso: avisoLista,
+    carregar: carregarLista,
+  },
+  detalhe: {
+    secao: document.getElementById("tela-detalhe"),
+    menu: document.getElementById("menu-processos"),
+    marca: "true",
+    filtro: campoFiltro,
+    conteudo: conteudoDetalhe,
+    aviso: avisoDetalhe,
+    carregar: carregarDetalhe,
+  },
+};
+
+let telaAtual = telas.painel;
 let visita = 0; // aumenta a cada troca de tela ou de processo
-let idDoDetalhe = null; // id que está no endereço. null: a tela é a Lista
+let idDoDetalhe = null; // id que está no endereço. null: a tela não é o Detalhe
 let processoAtual = null; // processo do detalhe. null: ainda não carregou
 let idEmEdicao = null; // null: o formulário está cadastrando
 let idPrazoEmEdicao = null; // o mesmo, no formulário de prazos
-let ultimaConsulta = 0; // número da consulta mais recente, nas duas telas
+let ultimaConsulta = 0; // número da consulta mais recente, em qualquer tela
 let ocupado = false; // true enquanto uma ação espera a resposta da API
 
 // --- Comunicação com a API ---
@@ -89,16 +129,27 @@ async function enviar(metodo, caminho, corpo) {
   return estaVisita === visita ? resultado : null;
 }
 
+// Para buscar os dados de uma tela, com um ou mais caminhos ao mesmo tempo. As
+// respostas podem chegar fora de ordem: devolve null se já saiu uma consulta mais nova.
+async function consultar(...caminhos) {
+  ultimaConsulta += 1;
+  const estaConsulta = ultimaConsulta;
+  const resultados = await Promise.all(
+    caminhos.map((caminho) => chamarApi("GET", caminho)),
+  );
+  return estaConsulta === ultimaConsulta ? resultados : null;
+}
+
 // --- Mensagens ---
 
 // Cada tela tem a sua mensagem. Aqui, vale a da tela aberta.
 function mostrarMensagem(texto, ehErro = false) {
-  const mensagem = telaAtual.querySelector(".mensagem");
+  const mensagem = telaAtual.secao.querySelector(".mensagem");
   mensagem.textContent = texto;
   mensagem.classList.toggle("erro", ehErro);
   if (!texto) return;
 
-  // A mensagem fica abaixo do formulário e pode estar fora da janela.
+  // A mensagem fica ao lado ou acima do filtro e pode estar fora da janela.
   const { top, bottom } = mensagem.getBoundingClientRect();
   if (top < 0 || bottom > window.innerHeight) {
     mensagem.scrollIntoView({ block: "nearest" });
@@ -128,7 +179,7 @@ async function mostrarErroAoSalvar(formulario, resultado) {
     mostrarErrosDosCampos(formulario, resultado.campos);
   } else {
     mostrarMensagem(resultado.erro, true);
-    await carregarTela(); // outra aba pode ter mudado os dados
+    await telaAtual.carregar(); // outra aba pode ter mudado os dados
   }
 }
 
@@ -159,7 +210,7 @@ async function executar(acao) {
 
   if (estaVisita !== visita) {
     // A pessoa trocou de tela, e a nova pode ter carregado antes de a ação terminar.
-    await carregarTela();
+    await telaAtual.carregar();
     return;
   }
 
@@ -170,15 +221,15 @@ async function executar(acao) {
   if (idFoco || perdeuFoco) {
     const opcoes = [
       document.getElementById(idFoco ?? idAnterior),
-      telaAtual === telaLista ? campoBusca : campoFiltro,
-      telaAtual.querySelector("h2"),
+      telaAtual.filtro,
+      telaAtual.secao.querySelector("h2"),
     ];
     // O primeiro que existe e está visível.
     opcoes.find((elemento) => elemento && elemento.offsetParent !== null).focus();
   }
 }
 
-// --- Partes usadas nas duas telas ---
+// --- Partes usadas em todas as telas ---
 
 // "2026-01-31" vira "31/01/2026". Não usa new Date(), que leria a data no
 // horário UTC e poderia mostrar o dia anterior.
@@ -226,8 +277,108 @@ async function mudar(metodo, caminho, textoSucesso, corpo) {
   if (!resultado) return null;
   mostrarMensagem(resultado.ok ? textoSucesso : resultado.erro, !resultado.ok);
   // Atualiza também no erro: outra aba pode ter mudado os dados.
-  await carregarTela();
+  await telaAtual.carregar();
   return resultado;
+}
+
+// --- Prazos: partes usadas no Painel e no Detalhe ---
+
+// Identifica o prazo nas mensagens e nos botões. A data separa dois prazos com a
+// mesma descrição, que não tem tamanho máximo e por isso é cortada. No Painel, que
+// mistura os processos, diz também de qual processo é o prazo.
+function nomearPrazo({ descricao, data_limite, numero_processo }) {
+  const curta = descricao.length > 80 ? `${descricao.slice(0, 80)}...` : descricao;
+  const nome = `"${curta}" (${formatarData(data_limite)})`;
+  return telaAtual === telas.painel ? `${nome} do processo ${numero_processo}` : nome;
+}
+
+// Linha com descrição, data limite, situação e os botões recebidos.
+function montarLinhaDePrazo(prazo, botoes) {
+  const linha = document.createElement("tr");
+
+  const descricao = document.createElement("th");
+  descricao.scope = "row";
+  descricao.className = "descricao";
+  descricao.textContent = prazo.descricao;
+  linha.append(descricao);
+
+  linha.insertCell().textContent = formatarData(prazo.data_limite);
+
+  const situacao = document.createElement("span");
+  situacao.className = `situacao ${prazo.situacao}`;
+  situacao.textContent = SITUACOES[prazo.situacao];
+  linha.insertCell().append(situacao);
+
+  const acoes = linha.insertCell();
+  acoes.className = "acoes";
+  if (botoes.length > 0) acoes.append(...botoes);
+  else acoes.textContent = "Nenhuma";
+  return linha;
+}
+
+function criarBotaoCumprido(prazo) {
+  const id = `cumprido-${prazo.id}`;
+  const nome = `prazo ${nomearPrazo(prazo)}`;
+  if (prazo.cumprido) {
+    const texto = "Desmarcar cumprido";
+    return criarBotao(id, texto, `${texto} do ${nome}`, () => desmarcar(prazo));
+  }
+  const texto = "Marcar como cumprido";
+  return criarBotao(id, texto, `${texto} o ${nome}`, () => marcar(prazo));
+}
+
+function textoSemPrazos(situacao) {
+  return situacao
+    ? `Nenhum prazo com a situação "${SITUACOES[situacao]}".`
+    : "Nenhum prazo cadastrado.";
+}
+
+function marcar(prazo) {
+  executar(async () => {
+    await mudar(
+      "POST",
+      `/prazos/${prazo.id}/cumprido`,
+      `Prazo ${nomearPrazo(prazo)} marcado como cumprido.`,
+      { cumprido: true },
+    );
+  });
+}
+
+function desmarcar(prazo) {
+  executar(async () => {
+    const nome = nomearPrazo(prazo);
+    if (!confirm(`Desmarcar "cumprido" do prazo ${nome}? A situação voltará a depender da data limite.`)) return;
+    await mudar(
+      "POST",
+      `/prazos/${prazo.id}/cumprido`,
+      `Prazo ${nome} desmarcado.`,
+      { cumprido: false },
+    );
+  });
+}
+
+// --- Painel ---
+
+// A API não diz aqui se o processo está encerrado. Por isso, o botão de desmarcar
+// sempre aparece e, se a API recusar (RN-06), a mensagem mostra o motivo.
+function criarLinhaPainel(prazo) {
+  const linha = montarLinhaDePrazo(prazo, [criarBotaoCumprido(prazo)]);
+  const link = document.createElement("a");
+  link.href = `#/processos/${prazo.processo_id}`;
+  link.className = "numero-processo";
+  link.textContent = prazo.numero_processo;
+  linha.insertCell(0).append(link); // 0: primeira coluna
+  return linha;
+}
+
+async function carregarPainel() {
+  const situacao = campoFiltroPainel.value;
+  const parametros = new URLSearchParams({ situacao });
+  const resultados = await consultar(`/prazos?${parametros}`);
+  if (!resultados) return;
+
+  const textoVazio = textoSemPrazos(situacao);
+  preencherTabela(tabelaPainel, avisoPainel, resultados[0], criarLinhaPainel, textoVazio);
 }
 
 // --- Lista ---
@@ -269,20 +420,15 @@ function criarLinha(processo) {
 }
 
 async function carregarLista() {
-  ultimaConsulta += 1;
-  const estaConsulta = ultimaConsulta;
   const trecho = campoBusca.value.trim();
   const parametros = new URLSearchParams({ numero_parcial: trecho });
-
-  const resultado = await chamarApi("GET", `/processos?${parametros}`);
-
-  // As respostas podem chegar fora de ordem. Só a consulta mais recente vale.
-  if (estaConsulta !== ultimaConsulta) return;
+  const resultados = await consultar(`/processos?${parametros}`);
+  if (!resultados) return;
 
   const textoVazio = trecho
     ? `Nenhum processo encontrado para a busca "${trecho}".`
     : "Nenhum processo cadastrado.";
-  preencherTabela(tabela, avisoLista, resultado, criarLinha, textoVazio);
+  preencherTabela(tabela, avisoLista, resultados[0], criarLinha, textoVazio);
 }
 
 // --- Cadastrar e editar processo ---
@@ -339,7 +485,7 @@ async function salvar() {
 
 // --- Encerrar, reabrir e excluir processo ---
 
-// As duas telas usam encerrar e reabrir.
+// A Lista e o Detalhe usam encerrar e reabrir.
 function encerrar({ id, numero }) {
   executar(async () => {
     await mudar(
@@ -375,34 +521,8 @@ function excluir({ id, numero }) {
 
 // --- Detalhe do processo ---
 
-// Identifica o prazo nas mensagens e nos botões. A data separa dois prazos com a
-// mesma descrição, que não tem tamanho máximo e por isso é cortada.
-function nomearPrazo({ descricao, data_limite }) {
-  const curta = descricao.length > 80 ? `${descricao.slice(0, 80)}...` : descricao;
-  return `"${curta}" (${formatarData(data_limite)})`;
-}
-
 function criarLinhaPrazo(prazo) {
-  const linha = document.createElement("tr");
-
-  const descricao = document.createElement("th");
-  descricao.scope = "row";
-  descricao.className = "descricao";
-  descricao.textContent = prazo.descricao;
-  linha.append(descricao);
-
-  linha.insertCell().textContent = formatarData(prazo.data_limite);
-
-  const situacao = document.createElement("span");
-  situacao.className = `situacao ${prazo.situacao}`;
-  situacao.textContent = SITUACOES[prazo.situacao];
-  linha.insertCell().append(situacao);
-
-  const acoes = linha.insertCell();
-  acoes.className = "acoes";
-  acoes.append(...criarBotoesDoPrazo(prazo));
-  if (!acoes.hasChildNodes()) acoes.textContent = "Nenhuma";
-  return linha;
+  return montarLinhaDePrazo(prazo, criarBotoesDoPrazo(prazo));
 }
 
 // Em processo encerrado, a única ação permitida é marcar (RN-06).
@@ -412,17 +532,7 @@ function criarBotoesDoPrazo(prazo) {
   const ativo = processoAtual.status === "ativo";
   const botoes = [];
 
-  if (!prazo.cumprido) {
-    const texto = "Marcar como cumprido";
-    botoes.push(
-      criarBotao(`cumprido-${id}`, texto, `${texto} o ${nome}`, () => marcar(prazo)),
-    );
-  } else if (ativo) {
-    const texto = "Desmarcar cumprido";
-    botoes.push(
-      criarBotao(`cumprido-${id}`, texto, `${texto} do ${nome}`, () => desmarcar(prazo)),
-    );
-  }
+  if (ativo || !prazo.cumprido) botoes.push(criarBotaoCumprido(prazo));
   if (ativo) {
     botoes.push(
       criarBotao(`editar-prazo-${id}`, "Editar", `Editar ${nome}`, () =>
@@ -455,20 +565,13 @@ function mostrarProcesso(processo) {
 }
 
 async function carregarDetalhe() {
-  ultimaConsulta += 1;
-  const estaConsulta = ultimaConsulta;
   const situacao = campoFiltro.value;
   const parametros = new URLSearchParams({ situacao });
   const caminho = `/processos/${idDoDetalhe}`;
 
-  // As duas consultas saem juntas.
-  const [processo, prazos] = await Promise.all([
-    chamarApi("GET", caminho),
-    chamarApi("GET", `${caminho}/prazos?${parametros}`),
-  ]);
-
-  // Vale só a consulta mais recente, como na Lista.
-  if (estaConsulta !== ultimaConsulta) return;
+  const resultados = await consultar(caminho, `${caminho}/prazos?${parametros}`);
+  if (!resultados) return;
+  const [processo, prazos] = resultados;
 
   if (processo.ok) {
     mostrarProcesso(processo.dados);
@@ -479,9 +582,7 @@ async function carregarDetalhe() {
   }
   // Se só a conexão falhou, os dados e o que foi digitado continuam na tela.
 
-  const textoVazio = situacao
-    ? `Nenhum prazo com a situação "${SITUACOES[situacao]}".`
-    : "Nenhum prazo cadastrado.";
+  const textoVazio = textoSemPrazos(situacao);
   const resultado = processo.ok ? prazos : processo;
   preencherTabela(tabelaPrazos, avisoPrazos, resultado, criarLinhaPrazo, textoVazio);
 }
@@ -541,31 +642,7 @@ async function salvarPrazo() {
   return `editar-prazo-${resultado.dados.id}`; // leva até a linha do prazo salvo
 }
 
-// --- Marcar, desmarcar e excluir prazo ---
-
-function marcar(prazo) {
-  executar(async () => {
-    await mudar(
-      "POST",
-      `/prazos/${prazo.id}/cumprido`,
-      `Prazo ${nomearPrazo(prazo)} marcado como cumprido.`,
-      { cumprido: true },
-    );
-  });
-}
-
-function desmarcar(prazo) {
-  executar(async () => {
-    const nome = nomearPrazo(prazo);
-    if (!confirm(`Desmarcar "cumprido" do prazo ${nome}? A situação voltará a depender da data limite.`)) return;
-    await mudar(
-      "POST",
-      `/prazos/${prazo.id}/cumprido`,
-      `Prazo ${nome} desmarcado.`,
-      { cumprido: false },
-    );
-  });
-}
+// --- Excluir prazo ---
 
 function excluirPrazo(prazo) {
   executar(async () => {
@@ -580,43 +657,50 @@ function excluirPrazo(prazo) {
 
 // --- Troca de tela ---
 
-// "#/processos/1" devolve "1". Qualquer outro endereço devolve null e abre a Lista.
-function lerIdDoEndereco() {
+// "#/processos" é a Lista e "#/processos/1" é o Detalhe do processo 1. Qualquer outro
+// endereço, inclusive vazio, abre o Painel.
+function lerEndereco() {
+  if (/^#\/processos\/?$/.test(location.hash)) return { tela: telas.lista, id: null };
   const partes = location.hash.match(/^#\/processos\/([^/]+)$/);
-  if (!partes) return null;
+  if (!partes) return { tela: telas.painel, id: null };
   // O que não é número vira 0, que a API recusa com a mensagem certa.
-  return /^\d+$/.test(partes[1]) ? partes[1] : "0";
+  return { tela: telas.detalhe, id: /^\d+$/.test(partes[1]) ? partes[1] : "0" };
 }
 
-function carregarTela() {
-  return telaAtual === telaLista ? carregarLista() : carregarDetalhe();
-}
-
-// Mostra a tela do endereço, sem nada que sobrou da visita anterior. A busca da
-// Lista continua, para a pessoa voltar ao mesmo resultado.
+// Mostra a tela do endereço, sem nada que sobrou da visita anterior. O filtro do
+// Painel e a busca da Lista continuam, para a pessoa voltar ao mesmo resultado.
 function abrirTela() {
+  const { tela, id } = lerEndereco();
   visita += 1;
-  idDoDetalhe = lerIdDoEndereco();
+  telaAtual = tela;
+  idDoDetalhe = id;
   processoAtual = null;
-  telaAtual = idDoDetalhe === null ? telaLista : telaDetalhe;
-  telaLista.hidden = telaAtual !== telaLista;
-  telaDetalhe.hidden = telaAtual !== telaDetalhe;
+
+  for (const outra of Object.values(telas)) {
+    outra.secao.hidden = outra !== tela;
+    outra.conteudo.hidden = true;
+    outra.aviso.textContent = "Carregando...";
+    outra.menu.removeAttribute("aria-current");
+  }
+  tela.menu.setAttribute("aria-current", tela.marca);
+
+  // Os botões do Painel e do Detalhe usam os mesmos ids. Esvaziar as tabelas garante
+  // que só existam os da tela aberta.
+  for (const corpo of document.querySelectorAll("tbody")) corpo.replaceChildren();
 
   mostrarMensagem("");
   iniciarCadastro();
   iniciarCadastroPrazo();
   campoFiltro.value = "";
-  tabela.hidden = true;
-  avisoLista.textContent = "Carregando...";
-  conteudoDetalhe.hidden = true;
-  avisoDetalhe.textContent = "Carregando...";
 
-  const titulo = telaAtual.querySelector("h2");
+  const titulo = tela.secao.querySelector("h2");
   document.title = `${titulo.textContent} - Controle de prazos`;
-  carregarTela();
+  tela.carregar();
 }
 
 // --- Início ---
+
+campoFiltroPainel.addEventListener("change", carregarPainel);
 
 formulario.addEventListener("submit", (evento) => {
   evento.preventDefault(); // sem isso, o navegador recarregaria a página
@@ -653,7 +737,7 @@ campoFiltro.addEventListener("change", carregarDetalhe);
 window.addEventListener("hashchange", () => {
   abrirTela();
   window.scrollTo(0, 0);
-  telaAtual.querySelector("h2").focus();
+  telaAtual.secao.querySelector("h2").focus();
 });
 
 // Refaz o limite ao entrar no campo, porque a página pode ficar aberta de um dia
