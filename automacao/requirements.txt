@@ -1,0 +1,3 @@
+agent-framework-foundry==2.1.0  # conversa com os agentes do Foundry
+azure-identity==1.27.1  # usa o login do az
+python-dotenv==1.2.5  # lê o .env
