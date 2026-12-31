@@ -43,7 +43,7 @@ const tabelaPrazos = document.getElementById("tabela-prazos");
 // - secao: a parte da página que aparece;
 // - menu e marca: o link destacado e o valor do aria-current dele. O Detalhe não tem
 //   link próprio: "true" diz que ele faz parte de Processos;
-// - filtro: recebe o foco quando o botão clicado some;
+// - filtro: recebe o foco ao marcar ou desmarcar um prazo e quando o botão clicado some;
 // - conteudo e aviso: o que fica escondido, e o texto no lugar, até a API responder;
 // - carregar: a função que busca os dados.
 const telas = {
@@ -194,7 +194,8 @@ function travarBotoes(travar) {
 
 // Trava os botões durante a ação, para ela não ser enviada duas vezes.
 // A ação pode devolver o id do elemento que deve receber o foco no final.
-async function executar(acao) {
+// Com rolar = false, a página não rola até esse elemento.
+async function executar(acao, rolar = true) {
   if (ocupado) return;
   const estaVisita = visita;
   const idAnterior = document.activeElement.id;
@@ -225,7 +226,8 @@ async function executar(acao) {
       telaAtual.secao.querySelector("h2"),
     ];
     // O primeiro que existe e está visível.
-    opcoes.find((elemento) => elemento && elemento.offsetParent !== null).focus();
+    const alvo = opcoes.find((elemento) => elemento && elemento.offsetParent !== null);
+    alvo.focus({ preventScroll: !rolar });
   }
 }
 
@@ -254,7 +256,15 @@ function criarBotao(id, texto, rotulo, aoClicar) {
   botao.textContent = texto;
   botao.setAttribute("aria-label", rotulo);
   botao.disabled = ocupado;
-  botao.addEventListener("click", aoClicar);
+  // Ignora o segundo clique de um clique duplo (detail 2): a lista já pode ter mudado,
+  // e ele cairia no botão de outra linha. No teclado, detail é 0.
+  botao.addEventListener("click", (evento) => {
+    if (evento.detail < 2) aoClicar();
+  });
+  // O foco muda ao apertar o mouse, antes do click. Sem isso, iria para a outra linha.
+  botao.addEventListener("mousedown", (evento) => {
+    if (evento.detail > 1) evento.preventDefault();
+  });
   return botao;
 }
 
@@ -333,6 +343,8 @@ function textoSemPrazos(situacao) {
     : "Nenhum prazo cadastrado.";
 }
 
+// Marcar ou desmarcar pode mudar a linha de lugar (RN-10). Por isso, o foco vai para o
+// filtro, e não para o botão, e a página não rola.
 function marcar(prazo) {
   executar(async () => {
     await mudar(
@@ -341,7 +353,8 @@ function marcar(prazo) {
       `Prazo ${nomearPrazo(prazo)} marcado como cumprido.`,
       { cumprido: true },
     );
-  });
+    return telaAtual.filtro.id;
+  }, false);
 }
 
 function desmarcar(prazo) {
@@ -354,7 +367,8 @@ function desmarcar(prazo) {
       `Prazo ${nome} desmarcado.`,
       { cumprido: false },
     );
-  });
+    return telaAtual.filtro.id;
+  }, false);
 }
 
 // --- Painel ---

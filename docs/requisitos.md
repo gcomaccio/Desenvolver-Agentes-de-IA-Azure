@@ -72,6 +72,9 @@ Como procurador ou assistente, quero ver os prazos por situação e buscar proce
 - Filtrar por uma situação mostra só os prazos dela.
 - Digitar parte do número mostra os processos que contêm esse trecho.
 - Busca ou filtro sem resultado mostra uma mensagem.
+- Os prazos cumpridos aparecem depois de todos os não cumpridos, no Painel e no Detalhe.
+- Em cada grupo, os prazos vão da data limite mais antiga para a mais nova.
+- Ao marcar ou desmarcar um prazo, a página não acompanha a linha que mudou de lugar.
 
 ### US-05: Excluir processos
 
@@ -112,6 +115,7 @@ Como procurador ou assistente, quero encerrar processos sem prazos em aberto e r
 - **RN-07:** processo com prazo pendente, perto de vencer ou vencido não pode ser encerrado.
 - **RN-08:** processo com prazos vinculados não pode ser excluído.
 - **RN-09:** a data de abertura do processo não pode estar no futuro. Pode ser hoje ou antes.
+- **RN-10:** no Painel e no Detalhe do processo, os prazos não cumpridos (vencidos, perto de vencer e pendentes) aparecem primeiro, e os cumpridos, por último. Em cada grupo, a ordem é da data limite mais antiga para a mais nova.
 
 ## Dúvidas em aberto
 

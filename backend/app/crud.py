@@ -94,18 +94,23 @@ def converter_prazo(linha):
 
 
 def listar_prazos(conexao):
-    """Lista os prazos de todos os processos, da data mais antiga para a mais nova."""
+    """Lista os prazos de todos os processos, na ordem da RN-10.
+
+    Primeiro os não cumpridos, depois os cumpridos. Em cada grupo, da data limite
+    mais antiga para a mais nova.
+    """
     linhas = conexao.execute(
-        SELECIONAR_PRAZOS + "ORDER BY prazos.data_limite, prazos.id"
+        SELECIONAR_PRAZOS + "ORDER BY prazos.cumprido, prazos.data_limite, prazos.id"
     ).fetchall()
     return [converter_prazo(linha) for linha in linhas]
 
 
 def listar_prazos_do_processo(conexao, processo_id):
-    """Lista os prazos de um processo, da data mais antiga para a mais nova."""
+    """Lista os prazos de um processo, na mesma ordem de listar_prazos (RN-10)."""
     linhas = conexao.execute(
         SELECIONAR_PRAZOS
-        + "WHERE prazos.processo_id = ? ORDER BY prazos.data_limite, prazos.id",
+        + "WHERE prazos.processo_id = ? "
+        "ORDER BY prazos.cumprido, prazos.data_limite, prazos.id",
         (processo_id,),
     ).fetchall()
     return [converter_prazo(linha) for linha in linhas]

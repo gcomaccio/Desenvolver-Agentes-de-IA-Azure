@@ -114,6 +114,8 @@ A resposta de erro traz uma mensagem que a tela possa mostrar. No 422, ela indic
 
 Todo prazo devolvido inclui `id`, `processo_id`, `numero_processo`, `descricao`, `data_limite`, `cumprido` e `situacao`.
 
+As duas listas de prazos saem ordenadas por `cumprido`, `data_limite` e `id` (RN-10). Como `cumprido` vale 0 ou 1, os não cumpridos vêm primeiro.
+
 ## Telas
 
 ### 1. Painel de prazos
@@ -149,6 +151,7 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 | RN-07 | Backend | Erro 409 |
 | RN-08 | Banco e backend | `ON DELETE RESTRICT` e erro 409 |
 | RN-09 | Backend e tela | Erro 422 em `data_abertura`, comparando com `data_de_hoje`. A tela avisa no campo e limita o calendário até hoje, pela data local |
+| RN-10 | Backend | `ORDER BY` em `crud.py`, nas duas listas de prazos. A tela mostra na ordem recebida |
 
 ## Rastreabilidade
 
@@ -177,7 +180,7 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 
 ### Prazos
 
-- **Listas:** prazos com a mesma data limite saem por `id`, do menor para o maior. Os prazos de processos encerrados também aparecem.
+- **Listas:** dentro de cada grupo da RN-10, prazos com a mesma data limite saem por `id`, do menor para o maior. Os prazos de processos encerrados também aparecem.
 - **Filtro por situação:** vazio mostra todos, valor desconhecido (inclusive com maiúscula) dá 422 e filtro sem resultado dá 200 com lista vazia.
 - **Descrição:** perde os espaços das pontas e não tem tamanho máximo.
 - **Cumprido:** só aceita `true` ou `false`. Repetir a marcação atual dá 200, sem mudança. Prazo cumprido pode ser editado e continua cumprido.
@@ -205,6 +208,8 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 - Trocar de tela descarta o que estava digitado e mantém a busca da Lista.
 - O filtro do Painel é mantido ao trocar de tela e volta para "Todas" com F5.
 - Salvar um prazo limpa o filtro.
+- Marcar ou desmarcar um prazo pode mudar a linha de lugar (RN-10). Por isso, o foco vai para o filtro, sem rolar a página, mesmo se a API recusar. Cancelar a confirmação mantém o foco no botão.
+- Nos botões das linhas das tabelas, o segundo clique de um clique duplo é ignorado. Sem isso, ele poderia agir em outra linha, porque a lista muda de ordem (RN-10). Quem define se o clique é duplo é o navegador.
 
 ## Decisões e riscos
 
@@ -212,5 +217,7 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 - **Confirmações só na tela:** quem usar a API direto não verá os avisos.
 - **Sem login:** qualquer pessoa com acesso ao computador usa o sistema. Por isso, ele deve rodar só localmente e com dados fictícios.
 - **Processo sem nenhum prazo pode ser encerrado,** porque não tem prazo em aberto.
+- **Posição da página ao marcar ou desmarcar:** ela ainda pode mudar em dois casos. Se a lista encurtar, porque a linha saiu do filtro ou a conexão caiu, o navegador recua até o novo fim da página. Se a mensagem do resultado estiver fora da janela, a página rola até ela.
+- **Foco no filtro fora da janela:** logo depois de marcar ou desmarcar, as setas do teclado mudam o filtro em vez de rolar a página. A roda do mouse rola normalmente.
 - **Encerrar o processo no instante em que alguém salva ou desmarca um prazo nele:** as rotas que verificam algo e depois gravam reservam a vez de gravar antes de verificar, com `BEGIN IMMEDIATE`. Quem chega depois espera e já vê a mudança.
 - **Espera para gravar:** dura até 5 segundos, o padrão do `sqlite3`. Depois disso, a API responde 500, sem mensagem em português, e nada é gravado. É improvável no uso local.

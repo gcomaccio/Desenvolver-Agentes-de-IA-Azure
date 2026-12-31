@@ -1,8 +1,9 @@
 """Testes das rotas de prazos: listar, criar, editar, excluir e marcar.
 
-Os resultados esperados vêm de docs/requisitos.md (US-02, US-03, filtro da US-04,
-RN-02 a RN-06) e de docs/arquitetura.md ("API" e "Escolhas da implementação").
-As listas saem da data limite mais antiga para a mais nova, a pedido do usuário.
+Os resultados esperados vêm de docs/requisitos.md (US-02, US-03, filtro e ordem da
+US-04, RN-02 a RN-06 e RN-10) e de docs/arquitetura.md ("API" e "Escolhas da
+implementação"). As listas trazem primeiro os prazos não cumpridos e depois os
+cumpridos. Em cada grupo, vão da data limite mais antiga para a mais nova (RN-10).
 
 Em todos os testes, hoje é 10/01/2026, como no exemplo da RN-05.
 """
@@ -99,7 +100,8 @@ def test_listas_sem_prazos_devolvem_200_e_lista_vazia(cliente):
     assert listar(cliente, f"/processos/{processo_id}/prazos") == []
 
 
-# Pedido do usuário e escolha "Listas": ordem pela data limite e, no empate, por id.
+# RN-10 e escolha "Listas": aqui, todos os prazos são não cumpridos. Por isso, a ordem
+# é pela data limite e, no empate, por id. Os cumpridos estão nos testes seguintes.
 # Os prazos são criados fora de ordem e alternando os processos.
 def test_listas_saem_por_data_limite_e_a_do_processo_so_traz_os_dele(cliente):
     a = criar_processo(cliente, "111")
@@ -118,6 +120,90 @@ def test_listas_saem_por_data_limite_e_a_do_processo_so_traz_os_dele(cliente):
     ]
     # Também confere que as duas listas devolvem os mesmos dados de cada prazo.
     assert do_processo_b == [prazo for prazo in todos if prazo["processo_id"] == b]
+
+
+# RN-10: as duas listas seguem a mesma ordem.
+AS_DUAS_LISTAS = pytest.mark.parametrize("rota", ["/prazos", "/processos/1/prazos"])
+
+
+def criar_varios(cliente, prazos):
+    """Prepara o teste: cria o processo 1 com os prazos (descrição, data, cumprido)."""
+    processo_id = criar_processo(cliente)
+    assert processo_id == 1
+    ids = {}
+    for descricao, data_limite, cumprido in prazos:
+        prazo = criar_prazo(
+            cliente, processo_id, descricao=descricao, data_limite=data_limite
+        )
+        ids[descricao] = prazo["id"]
+        if cumprido:
+            assert marcar(cliente, prazo["id"]).status_code == 200
+    return ids
+
+
+# RN-10 e escolha "Listas" (empate por id). Os prazos são criados fora de ordem.
+@AS_DUAS_LISTAS
+def test_nao_cumpridos_vem_antes_dos_cumpridos_e_cada_grupo_segue_a_data(cliente, rota):
+    # Sem o id na ordenação, o SQLite pode acertar o empate por sorte. Com este índice,
+    # só no banco do teste, os empates sairiam ao contrário, e o teste falharia.
+    with database.abrir_conexao() as conexao:
+        conexao.execute(
+            "CREATE INDEX empate_ao_contrario ON prazos (cumprido, data_limite, id DESC)"
+        )
+    criar_varios(
+        cliente,
+        [
+            ("cumprido-novo", "2026-01-30", True),
+            ("pendente", "2026-01-18", False),
+            ("cumprido-empate-1", "2026-01-09", True),
+            ("vencido-empate-1", "2026-01-09", False),
+            ("perto", "2026-01-17", False),
+            ("cumprido-empate-2", "2026-01-09", True),
+            ("vencido-empate-2", "2026-01-09", False),
+            ("cumprido-mais-antigo-de-todos", "2025-12-31", True),
+        ],
+    )
+
+    prazos = listar(cliente, rota)
+
+    assert [(prazo["descricao"], prazo["situacao"]) for prazo in prazos] == [
+        ("vencido-empate-1", "vencido"),
+        ("vencido-empate-2", "vencido"),
+        ("perto", "perto_de_vencer"),
+        ("pendente", "pendente"),
+        ("cumprido-mais-antigo-de-todos", "cumprido"),
+        ("cumprido-empate-1", "cumprido"),
+        ("cumprido-empate-2", "cumprido"),
+        ("cumprido-novo", "cumprido"),
+    ]
+
+
+# RN-10 e US-03: o prazo entra no lugar da data dele, no meio do outro grupo.
+@AS_DUAS_LISTAS
+def test_prazo_muda_de_grupo_ao_marcar_e_volta_ao_desmarcar(cliente, rota):
+    ids = criar_varios(
+        cliente,
+        [
+            ("prazo", "2026-01-12", False),
+            ("aberto-antes", "2026-01-11", False),
+            ("aberto-depois", "2026-01-13", False),
+            ("cumprido-antes", "2026-01-11", True),
+            ("cumprido-depois", "2026-01-13", True),
+        ],
+    )
+    desmarcado = [
+        "aberto-antes", "prazo", "aberto-depois", "cumprido-antes", "cumprido-depois",
+    ]
+    marcado = [
+        "aberto-antes", "aberto-depois", "cumprido-antes", "prazo", "cumprido-depois",
+    ]
+    assert descricoes(listar(cliente, rota)) == desmarcado
+
+    assert marcar(cliente, ids["prazo"]).status_code == 200
+    assert descricoes(listar(cliente, rota)) == marcado
+
+    assert marcar(cliente, ids["prazo"], False).status_code == 200
+    assert descricoes(listar(cliente, rota)) == desmarcado
 
 
 # Escolha "Listas".
@@ -165,9 +251,10 @@ def prazos_de_cada_situacao(cliente):
         ("perto_de_vencer", ["b-perto"]),
         ("vencido", ["b-vencido", "a-vencido"]),
         ("cumprido", ["b-cumprido"]),
+        # RN-10: o cumprido tem a data mais antiga, mas vem por último.
         pytest.param(
             "",
-            ["b-cumprido", "b-vencido", "a-vencido", "b-perto", "a-pendente"],
+            ["b-vencido", "a-vencido", "b-perto", "a-pendente", "b-cumprido"],
             id="vazio_mostra_todos",
         ),
     ],
