@@ -1,9 +1,9 @@
 """Testes das rotas de processos: listar, mostrar, criar, editar, excluir,
 encerrar e reabrir.
 
-Os resultados esperados vêm de docs/requisitos.md (US-01, US-04, US-05, US-06,
-RN-01, RN-02, RN-05 a RN-09), de docs/arquitetura.md ("API" e "Decisões e riscos")
-e de nove escolhas aprovadas pelo usuário, que estão em "Escolhas da
+Os resultados esperados vêm de docs/requisitos.md (US-01, US-04 a US-07,
+RN-01, RN-02, RN-05 a RN-09, RN-11), de docs/arquitetura.md ("API" e "Decisões e
+riscos") e de dez escolhas aprovadas pelo usuário, que estão em "Escolhas da
 implementação", no mesmo documento:
 
 1. Processo encerrado pode ser editado e continua encerrado.
@@ -15,6 +15,8 @@ implementação", no mesmo documento:
 7. Encerrar processo já encerrado e reabrir processo já ativo dão 409.
 8. Encerrar e reabrir devolvem o processo completo, e só o status muda.
 9. Processo encerrado sem prazos pode ser excluído.
+10. A busca por procurador também ignora os espaços das pontas do trecho, e nela
+    "%" é um caractere comum.
 
 Em todos os testes, hoje é 10/01/2026, como no exemplo da RN-05.
 """
@@ -449,6 +451,44 @@ def test_busca_mostra_so_os_processos_com_o_trecho(cliente, trecho, esperados):
     encontrados = [processo["numero"] for processo in resposta.json()]
     assert len(encontrados) == len(esperados)
     assert set(encontrados) == esperados
+
+
+# --- Filtrar por procurador (US-07, RN-11) ---
+
+
+@pytest.mark.parametrize(
+    "trecho, esperados",
+    [
+        pytest.param("érica", ["Érica Lima"], id="minusculas_encontram_maiuscula"),
+        pytest.param("JOÃO", ["João Reis"], id="maiusculas_encontram_minusculas"),
+        pytest.param("erica", [], id="sem_acento_nao_encontra"),
+        # Escolha 10. O nome inteiro prova que os espaços saem das duas pontas.
+        pytest.param("  Érica Lima  ", ["Érica Lima"], id="ignora_espacos_das_pontas"),
+        pytest.param("%", ["Rui 50% Melo"], id="porcentagem"),
+    ],
+)
+def test_filtro_mostra_so_os_processos_do_procurador(cliente, trecho, esperados):
+    for numero, nome in (("1", "Érica Lima"), ("2", "João Reis"), ("3", "Rui 50% Melo")):
+        criar(cliente, numero=numero, procurador_responsavel=nome)
+
+    resposta = cliente.get("/processos", params={"procurador_parcial": trecho})
+
+    assert resposta.status_code == 200
+    assert [p["procurador_responsavel"] for p in resposta.json()] == esperados
+
+
+def test_filtros_juntos_mostram_so_o_processo_que_atende_aos_dois(cliente):
+    criar(cliente, numero="2026-A", procurador_responsavel="João Reis")  # só o número
+    criar(cliente, numero="2025-B", procurador_responsavel="Érica Lima")  # só o nome
+    dos_dois = criar(cliente, numero="2026-C", procurador_responsavel="Érica Lima")
+    criar(cliente, numero="2025-D", procurador_responsavel="João Reis")  # nenhum
+
+    resposta = cliente.get(
+        "/processos", params={"numero_parcial": "2026", "procurador_parcial": "érica"}
+    )
+
+    assert resposta.status_code == 200
+    assert resposta.json() == [dos_dois]
 
 
 # --- Excluir (US-05, RN-08) ---

@@ -24,6 +24,7 @@ const tituloFormulario = document.getElementById("titulo-formulario");
 const campoDataAbertura = document.getElementById("data_abertura");
 const botaoCancelar = document.getElementById("cancelar");
 const campoBusca = document.getElementById("busca");
+const campoBuscaProcurador = document.getElementById("busca-procurador");
 const avisoLista = document.getElementById("aviso-lista");
 const tabela = document.getElementById("tabela");
 
@@ -434,13 +435,17 @@ function criarLinha(processo) {
 }
 
 async function carregarLista() {
-  const trecho = campoBusca.value.trim();
-  const parametros = new URLSearchParams({ numero_parcial: trecho });
+  const numero = campoBusca.value.trim();
+  const procurador = campoBuscaProcurador.value.trim();
+  const parametros = new URLSearchParams({
+    numero_parcial: numero,
+    procurador_parcial: procurador,
+  });
   const resultados = await consultar(`/processos?${parametros}`);
   if (!resultados) return;
 
-  const textoVazio = trecho
-    ? `Nenhum processo encontrado para a busca "${trecho}".`
+  const textoVazio = numero || procurador
+    ? "Nenhum processo encontrado com os filtros usados."
     : "Nenhum processo cadastrado.";
   preencherTabela(tabela, avisoLista, resultados[0], criarLinha, textoVazio);
 }
@@ -491,7 +496,9 @@ async function salvar() {
 
   const { id, numero } = resultado.dados;
   iniciarCadastro();
-  campoBusca.value = ""; // a busca poderia esconder o processo salvo
+  // Os filtros poderiam esconder o processo salvo.
+  campoBusca.value = "";
+  campoBuscaProcurador.value = "";
   mostrarMensagem(`Processo ${numero} salvo.`);
   await carregarLista();
   return `editar-${id}`; // leva até a linha do processo salvo
@@ -682,7 +689,7 @@ function lerEndereco() {
 }
 
 // Mostra a tela do endereço, sem nada que sobrou da visita anterior. O filtro do
-// Painel e a busca da Lista continuam, para a pessoa voltar ao mesmo resultado.
+// Painel e os dois da Lista continuam, para a pessoa voltar ao mesmo resultado.
 function abrirTela() {
   const { tela, id } = lerEndereco();
   visita += 1;
@@ -728,6 +735,7 @@ botaoCancelar.addEventListener("click", () => {
 });
 
 campoBusca.addEventListener("input", carregarLista);
+campoBuscaProcurador.addEventListener("input", carregarLista);
 
 formularioPrazo.addEventListener("submit", (evento) => {
   evento.preventDefault();

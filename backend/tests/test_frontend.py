@@ -222,6 +222,18 @@ def test_arquivos_citados_na_pagina_abrem_com_o_tipo_certo(cliente, listar, tipo
         assert resposta.content == (PASTA_FRONTEND / caminho.lstrip("/")).read_bytes()
 
 
+def test_navegador_confere_se_ha_versao_nova_da_pagina_e_dos_arquivos(cliente):
+    """Sem o cabeçalho, o navegador pode usar o script.js antigo com a página nova."""
+    enderecos = ("/", "/script.js", "/styles.css")
+    respostas = {endereco: cliente.get(endereco) for endereco in enderecos}
+
+    # Compara tudo de uma vez: se falhar, a mensagem mostra cada endereço com problema.
+    assert {
+        endereco: (resposta.status_code, resposta.headers.get("cache-control"))
+        for endereco, resposta in respostas.items()
+    } == dict.fromkeys(enderecos, (200, "no-cache"))
+
+
 def test_menu_leva_ao_painel_e_a_lista_e_vale_para_todas_as_telas(cliente):
     """O menu e os endereços vêm do pedido do usuário, não dos documentos."""
     pagina = abrir_pagina(cliente)

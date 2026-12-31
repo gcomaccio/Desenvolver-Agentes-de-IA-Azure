@@ -69,6 +69,15 @@ app = FastAPI(title="Controle de prazos", lifespan=ao_iniciar)
 app.frontend("/", directory=PASTA_FRONTEND, fallback=None, check_dir=False)
 
 
+# Sem isto, o navegador pode usar um script.js antigo com o index.html novo.
+# "no-cache" deixa guardar o arquivo, mas exige conferir se ele mudou antes de usar.
+@app.middleware("http")
+async def conferir_versao_nova(request, call_next):
+    resposta = await call_next(request)
+    resposta.headers["Cache-Control"] = "no-cache"
+    return resposta
+
+
 def descrever_erro(campo, erro):
     """Monta a mensagem em português para um campo inválido."""
     if erro["type"] == "abertura_no_futuro":
@@ -137,10 +146,13 @@ def exigir_processo(conexao, processo_id):
 
 
 @app.get("/processos")
-def listar_processos(numero_parcial: str = ""):
-    # O número é salvo sem espaços nas pontas. Por isso, a busca também os retira.
+def listar_processos(numero_parcial: str = "", procurador_parcial: str = ""):
+    # O número e o procurador são salvos sem espaços nas pontas. Por isso, as
+    # buscas também os retiram.
     with abrir_conexao() as conexao:
-        return crud.listar_processos(conexao, numero_parcial.strip())
+        return crud.listar_processos(
+            conexao, numero_parcial.strip(), procurador_parcial.strip()
+        )
 
 
 @app.get("/processos/{processo_id}")
