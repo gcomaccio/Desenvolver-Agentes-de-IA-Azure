@@ -37,6 +37,14 @@ def montar_mensagem():
     )
 
 
-asyncio.run(
-    conversar("gerente-produto", VERSAO_DO_GERENTE, montar_mensagem(), TITULO, SAIDA)
-)
+def conversar_com_gerente():
+    """Devolve True se você aprovou os requisitos."""
+    return asyncio.run(
+        conversar(
+            "gerente-produto", VERSAO_DO_GERENTE, montar_mensagem(), TITULO, SAIDA
+        )
+    )
+
+
+if __name__ == "__main__":
+    conversar_com_gerente()

@@ -40,6 +40,14 @@ def montar_pedido():
     )
 
 
-asyncio.run(
-    conversar("arquiteto", VERSAO_DO_ARQUITETO, montar_pedido(), TITULO, SAIDA)
-)
+def conversar_com_arquiteto():
+    """Devolve True se você aprovou o plano."""
+    return asyncio.run(
+        conversar(
+            "arquiteto", VERSAO_DO_ARQUITETO, montar_pedido(), TITULO, SAIDA
+        )
+    )
+
+
+if __name__ == "__main__":
+    conversar_com_arquiteto()
