@@ -60,6 +60,7 @@ CAMPOS_DO_PRAZO = {
     "id",
     "processo_id",
     "numero_processo",
+    "procurador_responsavel",
     "descricao",
     "data_limite",
     "cumprido",

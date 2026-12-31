@@ -1,5 +1,7 @@
 """Consultas SQL."""
 
+from backend.app.regras import procurador_contem
+
 
 def listar_processos(conexao, numero_parcial="", procurador_parcial=""):
     """Lista os processos que atendem aos dois filtros. Trecho vazio não filtra."""
@@ -9,11 +11,10 @@ def listar_processos(conexao, numero_parcial="", procurador_parcial=""):
         (numero_parcial,),
     ).fetchall()
     # RN-11: o filtro é em Python porque o SQLite não iguala "É" e "é".
-    trecho = procurador_parcial.lower()
     return [
         dict(linha)
         for linha in linhas
-        if trecho in linha["procurador_responsavel"].lower()
+        if procurador_contem(linha["procurador_responsavel"], procurador_parcial)
     ]
 
 
@@ -83,10 +84,12 @@ def tem_prazo_em_aberto(conexao, processo_id):
     return linha is not None
 
 
-# Começo comum das consultas de prazos. O JOIN traz o número do processo.
+# Começo comum das consultas de prazos. O JOIN traz o número e o procurador do
+# processo.
 SELECIONAR_PRAZOS = """
 SELECT prazos.id, prazos.processo_id, processos.numero AS numero_processo,
-       prazos.descricao, prazos.data_limite, prazos.cumprido
+       processos.procurador_responsavel, prazos.descricao, prazos.data_limite,
+       prazos.cumprido
 FROM prazos
 JOIN processos ON processos.id = prazos.processo_id
 """
@@ -99,16 +102,21 @@ def converter_prazo(linha):
     return prazo
 
 
-def listar_prazos(conexao):
+def listar_prazos(conexao, procurador_parcial=""):
     """Lista os prazos de todos os processos, na ordem da RN-10.
 
     Primeiro os não cumpridos, depois os cumpridos. Em cada grupo, da data limite
-    mais antiga para a mais nova.
+    mais antiga para a mais nova. O filtro por procurador segue a RN-12, e trecho
+    vazio não filtra.
     """
     linhas = conexao.execute(
         SELECIONAR_PRAZOS + "ORDER BY prazos.cumprido, prazos.data_limite, prazos.id"
     ).fetchall()
-    return [converter_prazo(linha) for linha in linhas]
+    return [
+        converter_prazo(linha)
+        for linha in linhas
+        if procurador_contem(linha["procurador_responsavel"], procurador_parcial)
+    ]
 
 
 def listar_prazos_do_processo(conexao, processo_id):

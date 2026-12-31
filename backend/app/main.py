@@ -259,9 +259,10 @@ def exigir_processo_ativo(conexao, processo_id, acao):
 
 
 @app.get("/prazos")
-def listar_prazos(situacao: FiltroSituacao = ""):
+def listar_prazos(situacao: FiltroSituacao = "", procurador_parcial: str = ""):
+    # Como em listar_processos, a busca retira os espaços das pontas.
     with abrir_conexao() as conexao:
-        prazos = crud.listar_prazos(conexao)
+        prazos = crud.listar_prazos(conexao, procurador_parcial.strip())
     return filtrar_por_situacao(prazos, situacao)
 
 

@@ -13,7 +13,7 @@ Procuradores e assistentes precisam gerenciar processos e seus prazos de forma s
 - Situação do prazo definida pelo sistema.
 - Encerramento e reabertura de processos.
 - Três telas: painel de prazos, lista de processos e detalhe do processo com seus prazos.
-- Filtro por situação do prazo e busca de processos por parte do número e do nome do procurador.
+- Filtro de prazos por situação e por parte do nome do procurador, e busca de processos por parte do número e do nome do procurador.
 - Destaque visual, com cor e texto, para prazos perto de vencer e vencidos.
 
 ## Fora do escopo
@@ -109,6 +109,19 @@ Como procurador ou assistente, quero filtrar os processos pelo nome do procurado
 - Com o campo do procurador vazio, vale só a busca por número.
 - Se algum filtro estiver preenchido e nenhum processo atender, aparece "Nenhum processo encontrado com os filtros usados."
 
+### US-08: Filtrar o Painel por procurador
+
+Como procurador ou assistente, quero filtrar o Painel de prazos pelo nome do procurador responsável, para encontrar rapidamente os prazos dos processos dele.
+
+**Prioridade:** média
+
+**Critérios de aceite**
+- Digitar parte do nome mostra os prazos dos processos cujo procurador contém esse trecho, conforme a RN-12.
+- O filtro pode ser usado junto com o filtro por situação. Nesse caso, aparecem só os prazos que atendem aos dois.
+- Com o campo do procurador vazio, vale só o filtro por situação.
+- Se algum filtro estiver preenchido e nenhum prazo atender, aparece "Nenhum prazo encontrado com os filtros usados."
+- O Painel mostra o procurador responsável de cada prazo.
+
 ## Regras de negócio
 
 - **RN-01:** o número do processo é único.
@@ -129,6 +142,7 @@ Como procurador ou assistente, quero filtrar os processos pelo nome do procurado
 - **RN-09:** a data de abertura do processo não pode estar no futuro. Pode ser hoje ou antes.
 - **RN-10:** no Painel e no Detalhe do processo, os prazos não cumpridos (vencidos, perto de vencer e pendentes) aparecem primeiro, e os cumpridos, por último. Em cada grupo, a ordem é da data limite mais antiga para a mais nova.
 - **RN-11:** a busca por procurador aceita parte do nome e não diferencia maiúsculas de minúsculas, mas a acentuação deve ser igual. Exemplo: "joão" e "JOÃO" encontram "João", mas "joao" não encontra. Se a busca por número também estiver preenchida, o processo deve atender às duas.
+- **RN-12:** no Painel, a busca por procurador segue a RN-11 para parte do nome, maiúsculas e acentos. Se o filtro por situação também estiver preenchido, o prazo deve atender aos dois.
 
 ## Dúvidas em aberto
 

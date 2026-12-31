@@ -37,6 +37,10 @@
         <option value="cumprido">Cumprido</option>
       </select>
 
+      <!-- class="filtro" também no rótulo: sem ela, a mensagem cobriria o fim do texto. -->
+      <label for="busca-procurador-painel" class="filtro">Buscar por parte do nome do procurador</label>
+      <input id="busca-procurador-painel" class="filtro" type="search" autocomplete="off">
+
       <!-- Lista vazia, filtro sem resultado ou falha ao carregar. -->
       <p id="aviso-painel" role="status">Carregando...</p>
 
@@ -45,6 +49,7 @@
           <thead>
             <tr>
               <th scope="col">Processo</th>
+              <th scope="col">Procurador responsável</th>
               <th scope="col">Descrição</th>
               <th scope="col">Data limite</th>
               <th scope="col">Situação</th>
@@ -114,7 +119,7 @@
         <label for="busca">Buscar por parte do número</label>
         <input id="busca" class="filtro" type="search" autocomplete="off">
 
-        <!-- class="filtro" também no rótulo: sem ela, a mensagem cobriria o fim do texto. -->
+        <!-- class="filtro" também no rótulo, como no Painel. -->
         <label for="busca-procurador" class="filtro">Buscar por parte do nome do procurador</label>
         <input id="busca-procurador" class="filtro" type="search" autocomplete="off">
 

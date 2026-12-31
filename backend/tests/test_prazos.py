@@ -1,9 +1,10 @@
 """Testes das rotas de prazos: listar, criar, editar, excluir e marcar.
 
 Os resultados esperados vêm de docs/requisitos.md (US-02, US-03, filtro e ordem da
-US-04, RN-02 a RN-06 e RN-10) e de docs/arquitetura.md ("API" e "Escolhas da
-implementação"). As listas trazem primeiro os prazos não cumpridos e depois os
-cumpridos. Em cada grupo, vão da data limite mais antiga para a mais nova (RN-10).
+US-04, US-08, RN-02 a RN-06, RN-10 e RN-12) e de docs/arquitetura.md ("API" e
+"Escolhas da implementação"). As listas trazem primeiro os prazos não cumpridos e
+depois os cumpridos. Em cada grupo, vão da data limite mais antiga para a mais nova
+(RN-10).
 
 Em todos os testes, hoje é 10/01/2026, como no exemplo da RN-05.
 """
@@ -39,9 +40,10 @@ def cliente(tmp_path, monkeypatch):
         yield cliente
 
 
-def criar_processo(cliente, numero="123"):
+def criar_processo(cliente, numero="123", procurador="Ana Souza"):
     """Prepara o teste: cria um processo ativo e devolve o id."""
-    resposta = cliente.post("/processos", json=PROCESSO | {"numero": numero})
+    dados = PROCESSO | {"numero": numero, "procurador_responsavel": procurador}
+    resposta = cliente.post("/processos", json=dados)
     assert resposta.status_code == 201, resposta.text
     return resposta.json()["id"]
 
@@ -292,10 +294,57 @@ def test_filtro_com_valor_desconhecido_devolve_422(cliente, rota, situacao):
     conferir_campos_invalidos(resposta, "situacao")
 
 
+# --- Filtrar por procurador (US-08, RN-12) ---
+
+
+# As outras variações do trecho (RN-11) são testadas na Lista, em test_processos.py.
+@pytest.mark.parametrize(
+    "trecho, esperados",
+    [
+        pytest.param("érica", ["da Érica"], id="minusculas_encontram_maiuscula"),
+        pytest.param("erica", [], id="sem_acento_nao_encontra"),
+        # O nome inteiro prova que os espaços saem das duas pontas.
+        pytest.param("  Érica Lima  ", ["da Érica"], id="ignora_espacos_das_pontas"),
+    ],
+)
+def test_filtro_mostra_so_os_prazos_do_procurador(cliente, trecho, esperados):
+    criar_prazo(cliente, criar_processo(cliente, "1", "João Reis"), descricao="do João")
+    criar_prazo(cliente, criar_processo(cliente, "2", "Érica Lima"), descricao="da Érica")
+
+    assert descricoes(listar(cliente, procurador_parcial=trecho)) == esperados
+
+
+def test_filtros_juntos_mostram_so_o_prazo_que_atende_aos_dois(cliente):
+    joao = criar_processo(cliente, "1", "João Reis")
+    erica = criar_processo(cliente, "2", "Érica Lima")
+    vencido, pendente = "2026-01-09", "2026-01-18"
+    criar_prazo(cliente, joao, descricao="só a situação", data_limite=vencido)
+    criar_prazo(cliente, erica, descricao="só o procurador", data_limite=pendente)
+    criar_prazo(cliente, erica, descricao="os dois", data_limite=vencido)
+    criar_prazo(cliente, joao, descricao="nenhum", data_limite=pendente)
+
+    prazos = listar(cliente, situacao="vencido", procurador_parcial="érica")
+
+    assert descricoes(prazos) == ["os dois"]
+
+
+# Os prazos são criados na ordem contrária à dos processos, para os ids não coincidirem.
+def test_cada_prazo_traz_o_procurador_do_seu_processo(cliente):
+    joao = criar_processo(cliente, "1", "João Reis")
+    erica = criar_processo(cliente, "2", "Érica Lima")
+    da_erica = criar_prazo(cliente, erica)
+    do_joao = criar_prazo(cliente, joao)
+
+    assert da_erica["procurador_responsavel"] == "Érica Lima"
+    assert do_joao["procurador_responsavel"] == "João Reis"
+    assert listar(cliente) == [da_erica, do_joao]
+    assert listar(cliente, f"/processos/{joao}/prazos") == [do_joao]
+
+
 # --- Criar ---
 
 
-# US-02, os sete campos da arquitetura e os limites da RN-05.
+# US-02, os oito campos da arquitetura e os limites da RN-05.
 # O caso de 09/01 também cobre a RN-03: a API aceita data passada.
 @pytest.mark.parametrize(
     "data_limite, situacao",
@@ -321,6 +370,7 @@ def test_criar_salva_o_prazo_nao_cumprido_com_a_situacao(cliente, data_limite, s
         "id": prazo["id"],
         "processo_id": processo_id,
         "numero_processo": "222",
+        "procurador_responsavel": "Ana Souza",
         "descricao": "Contestação",
         "data_limite": data_limite,
         "cumprido": False,

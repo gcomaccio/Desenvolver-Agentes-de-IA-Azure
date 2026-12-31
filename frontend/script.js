@@ -15,6 +15,7 @@ const SITUACOES = {
 
 // Tela "Painel de prazos"
 const campoFiltroPainel = document.getElementById("filtro-painel");
+const campoProcuradorPainel = document.getElementById("busca-procurador-painel");
 const avisoPainel = document.getElementById("aviso-painel");
 const tabelaPainel = document.getElementById("tabela-painel");
 
@@ -338,14 +339,8 @@ function criarBotaoCumprido(prazo) {
   return criarBotao(id, texto, `${texto} o ${nome}`, () => marcar(prazo));
 }
 
-function textoSemPrazos(situacao) {
-  return situacao
-    ? `Nenhum prazo com a situação "${SITUACOES[situacao]}".`
-    : "Nenhum prazo cadastrado.";
-}
-
 // Marcar ou desmarcar pode mudar a linha de lugar (RN-10). Por isso, o foco vai para o
-// filtro, e não para o botão, e a página não rola.
+// filtro por situação, e não para o botão, e a página não rola.
 function marcar(prazo) {
   executar(async () => {
     await mudar(
@@ -383,16 +378,23 @@ function criarLinhaPainel(prazo) {
   link.className = "numero-processo";
   link.textContent = prazo.numero_processo;
   linha.insertCell(0).append(link); // 0: primeira coluna
+
+  const procurador = linha.insertCell(1); // 1: segunda coluna
+  procurador.className = "procurador";
+  procurador.textContent = prazo.procurador_responsavel;
   return linha;
 }
 
 async function carregarPainel() {
   const situacao = campoFiltroPainel.value;
-  const parametros = new URLSearchParams({ situacao });
+  const procurador = campoProcuradorPainel.value.trim();
+  const parametros = new URLSearchParams({ situacao, procurador_parcial: procurador });
   const resultados = await consultar(`/prazos?${parametros}`);
   if (!resultados) return;
 
-  const textoVazio = textoSemPrazos(situacao);
+  const textoVazio = situacao || procurador
+    ? "Nenhum prazo encontrado com os filtros usados."
+    : "Nenhum prazo cadastrado.";
   preencherTabela(tabelaPainel, avisoPainel, resultados[0], criarLinhaPainel, textoVazio);
 }
 
@@ -603,7 +605,9 @@ async function carregarDetalhe() {
   }
   // Se só a conexão falhou, os dados e o que foi digitado continuam na tela.
 
-  const textoVazio = textoSemPrazos(situacao);
+  const textoVazio = situacao
+    ? `Nenhum prazo com a situação "${SITUACOES[situacao]}".`
+    : "Nenhum prazo cadastrado.";
   const resultado = processo.ok ? prazos : processo;
   preencherTabela(tabelaPrazos, avisoPrazos, resultado, criarLinhaPrazo, textoVazio);
 }
@@ -688,7 +692,7 @@ function lerEndereco() {
   return { tela: telas.detalhe, id: /^\d+$/.test(partes[1]) ? partes[1] : "0" };
 }
 
-// Mostra a tela do endereço, sem nada que sobrou da visita anterior. O filtro do
+// Mostra a tela do endereço, sem nada que sobrou da visita anterior. Os dois filtros do
 // Painel e os dois da Lista continuam, para a pessoa voltar ao mesmo resultado.
 function abrirTela() {
   const { tela, id } = lerEndereco();
@@ -722,6 +726,7 @@ function abrirTela() {
 // --- Início ---
 
 campoFiltroPainel.addEventListener("change", carregarPainel);
+campoProcuradorPainel.addEventListener("input", carregarPainel);
 
 formulario.addEventListener("submit", (evento) => {
   evento.preventDefault(); // sem isso, o navegador recarregaria a página
