@@ -78,6 +78,11 @@ select {
   max-width: 24rem;
 }
 
+/* Rótulo do segundo filtro, no Painel e na Lista: separa do campo de cima. */
+label.filtro {
+  margin-top: 0.5rem;
+}
+
 button {
   cursor: pointer;
 }
@@ -266,7 +271,9 @@ tbody th {
   white-space: nowrap; /* o hífen do número não quebra a linha */
 }
 
-.descricao {
+/* Texto longo sem espaços quebra dentro da coluna, em vez de alargar a tabela. */
+.descricao,
+.procurador {
   min-width: 12rem;
   overflow-wrap: anywhere;
 }

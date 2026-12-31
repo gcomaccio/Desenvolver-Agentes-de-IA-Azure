@@ -15,3 +15,11 @@ def calcular_situacao(data_limite, cumprido, hoje):
 def abertura_no_futuro(data_abertura, hoje):
     """Diz se a data de abertura é depois de hoje (RN-09). Hoje é aceito."""
     return data_abertura > hoje
+
+
+def procurador_contem(procurador, trecho):
+    """Diz se o nome do procurador contém o trecho (RN-11). Trecho vazio aceita todos.
+
+    Maiúsculas não importam, mas a acentuação deve ser igual.
+    """
+    return trecho.lower() in procurador.lower()

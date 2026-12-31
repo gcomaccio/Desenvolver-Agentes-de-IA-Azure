@@ -10,8 +10,8 @@ São três telas:
 
 | Tela | O que faz |
 |---|---|
-| Painel de prazos | Mostra os prazos de todos os processos, com cor e texto para a situação. Permite filtrar por situação e marcar ou desmarcar "cumprido". É a página inicial |
-| Lista de processos | Permite buscar por parte do número, cadastrar, editar, excluir, encerrar e reabrir processos |
+| Painel de prazos | Mostra os prazos de todos os processos, com cor e texto para a situação. Permite filtrar por situação e por parte do nome do procurador, e marcar ou desmarcar "cumprido". É a página inicial |
+| Lista de processos | Permite buscar por parte do número e do nome do procurador, cadastrar, editar, excluir, encerrar e reabrir processos |
 | Detalhe do processo | Mostra os dados de um processo e seus prazos. Permite cadastrar, editar, excluir, marcar e desmarcar prazos, além de encerrar e reabrir o processo |
 
 O backend usa Python, FastAPI e SQLite. As telas usam HTML, CSS e JavaScript, sem framework.

@@ -105,14 +105,14 @@ A resposta de erro traz uma mensagem que a tela possa mostrar. No 422, ela indic
 
 | Rota | O que faz | Entrada | Sucesso | Erros |
 |---|---|---|---|---|
-| `GET /prazos?situacao=` | Lista os prazos de todos os processos; o filtro é opcional | | 200 | 422 |
+| `GET /prazos?situacao=&procurador_parcial=` | Lista os prazos de todos os processos; os dois filtros são opcionais e, juntos, o prazo deve atender a ambos | | 200 | 422 |
 | `GET /processos/{id}/prazos?situacao=` | Lista os prazos de um processo; o filtro é opcional | | 200 | 404, 422 |
 | `POST /processos/{id}/prazos` | Cria como não cumprido | descricao, data_limite | 201 | 404, 409, 422 |
 | `PUT /prazos/{id}` | Edita | descricao, data_limite | 200 | 404, 409, 422 |
 | `DELETE /prazos/{id}` | Exclui | | 204 | 404, 409 |
 | `POST /prazos/{id}/cumprido` | Marca ou desmarca | cumprido (verdadeiro ou falso) | 200 | 404, 409, 422 |
 
-Todo prazo devolvido inclui `id`, `processo_id`, `numero_processo`, `descricao`, `data_limite`, `cumprido` e `situacao`.
+Todo prazo devolvido inclui `id`, `processo_id`, `numero_processo`, `procurador_responsavel`, `descricao`, `data_limite`, `cumprido` e `situacao`. O número e o procurador vêm do processo.
 
 As duas listas de prazos saem ordenadas por `cumprido`, `data_limite` e `id` (RN-10). Como `cumprido` vale 0 ou 1, os não cumpridos vêm primeiro.
 
@@ -120,8 +120,8 @@ As duas listas de prazos saem ordenadas por `cumprido`, `data_limite` e `id` (RN
 
 ### 1. Painel de prazos
 
-- Mostra os prazos de todos os processos, com número do processo, descrição, data limite e situação em cor e texto.
-- Permite filtrar por situação e marcar ou desmarcar "cumprido".
+- Mostra os prazos de todos os processos, com número do processo, procurador responsável, descrição, data limite e situação em cor e texto.
+- Permite filtrar por situação e por parte do nome do procurador, e marcar ou desmarcar "cumprido".
 - Rotas: `GET /prazos`, `POST /prazos/{id}/cumprido`.
 
 ### 2. Lista de processos
@@ -152,7 +152,8 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 | RN-08 | Banco e backend | `ON DELETE RESTRICT` e erro 409 |
 | RN-09 | Backend e tela | Erro 422 em `data_abertura`, comparando com `data_de_hoje`. A tela avisa no campo e limita o calendário até hoje, pela data local |
 | RN-10 | Backend | `ORDER BY` em `crud.py`, nas duas listas de prazos. A tela mostra na ordem recebida |
-| RN-11 | Backend | Filtro em Python, em `crud.py`, depois da consulta SQL que filtra por número |
+| RN-11 | Backend | Uma só função em `regras.py` compara o nome, na Lista e no Painel. Na Lista, o filtro é em Python, em `crud.py`, depois da consulta SQL que filtra por número |
+| RN-12 | Backend | Em `GET /prazos`: `crud.py` filtra por procurador, com a função da RN-11, e depois `main.py` filtra por situação |
 
 ## Rastreabilidade
 
@@ -165,6 +166,7 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 | US-05 | `DELETE /processos/{id}` | Lista |
 | US-06 | `POST /processos/{id}/encerrar`, `POST /processos/{id}/reabrir` | Lista, Detalhe |
 | US-07 | `GET /processos` | Lista |
+| US-08 | `GET /prazos` | Painel |
 
 ## Escolhas da implementação
 
@@ -174,7 +176,7 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 - A data de abertura no futuro (RN-09) é verificada depois dos outros campos. Se houver outro erro 422, ele aparece primeiro.
 - Espaços nas pontas do número e do procurador são retirados ao salvar. Nas buscas por número e por procurador, os espaços nas pontas do trecho também são retirados.
 - A busca por número e o número único diferenciam maiúsculas de minúsculas. A busca por procurador não diferencia (RN-11).
-- Nas duas buscas, `%` e `_` são caracteres comuns, e não curingas.
+- Nas buscas por número e por procurador, `%` e `_` são caracteres comuns, e não curingas.
 - Encerrar um processo já encerrado ou reabrir um já ativo dá 409.
 - Encerrar e reabrir devolvem o processo completo.
 - Processo encerrado sem prazos pode ser excluído.
@@ -185,6 +187,7 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 
 - **Listas:** dentro de cada grupo da RN-10, prazos com a mesma data limite saem por `id`, do menor para o maior. Os prazos de processos encerrados também aparecem.
 - **Filtro por situação:** vazio mostra todos, valor desconhecido (inclusive com maiúscula) dá 422 e filtro sem resultado dá 200 com lista vazia.
+- **Filtro por procurador:** existe só em `GET /prazos`. Vazio ou só com espaços mostra todos, e sem resultado dá 200 com lista vazia.
 - **Descrição:** perde os espaços das pontas e não tem tamanho máximo.
 - **Cumprido:** só aceita `true` ou `false`. Repetir a marcação atual dá 200, sem mudança. Prazo cumprido pode ser editado e continua cumprido.
 - **Processo encerrado:** marcar é permitido, porque a RN-06 só proíbe desmarcar. Desmarcar dá sempre 409, mesmo que o prazo já esteja desmarcado.
@@ -211,20 +214,22 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 - Em processo encerrado, o Detalhe esconde o que a RN-06 proíbe.
 - O Painel mostra "Desmarcar cumprido" também em processo encerrado. A API recusa, e a tela mostra o motivo.
 - Trocar de tela descarta o que estava digitado e mantém os dois filtros da Lista.
-- O filtro do Painel é mantido ao trocar de tela e volta para "Todas" com F5.
-- Salvar um prazo limpa o filtro.
-- Marcar ou desmarcar um prazo pode mudar a linha de lugar (RN-10). Por isso, o foco vai para o filtro, sem rolar a página, mesmo se a API recusar. Cancelar a confirmação mantém o foco no botão.
+- Os dois filtros do Painel são mantidos ao trocar de tela. Com F5, a situação volta para "Todas" e o procurador fica vazio.
+- No Painel, o filtro por procurador é aplicado enquanto a pessoa digita, como na Lista.
+- No Painel sem prazos, a mensagem é "Nenhum prazo encontrado com os filtros usados." se algum filtro estiver preenchido, e "Nenhum prazo cadastrado." se não houver filtro. Um filtro só com espaços conta como vazio. O Detalhe continua dizendo qual situação não tem prazos.
+- Salvar um prazo limpa o filtro do Detalhe.
+- Marcar ou desmarcar um prazo pode mudar a linha de lugar (RN-10). Por isso, o foco vai para o filtro por situação, sem rolar a página, mesmo se a API recusar. Cancelar a confirmação mantém o foco no botão.
 - Nos botões das linhas das tabelas, o segundo clique de um clique duplo é ignorado. Sem isso, ele poderia agir em outra linha, porque a lista muda de ordem (RN-10). Quem define se o clique é duplo é o navegador.
 
 ## Decisões e riscos
 
 - **SQL direto em vez de ORM:** menos uma ferramenta para aprender e prática de SQL.
-- **Filtro por procurador em Python, e não em SQL:** no SQLite, `LOWER` e `LIKE` só ignoram maiúsculas em letras sem acento, então "érica" não encontraria "Érica". O filtro percorre todos os processos que passaram pela busca por número, o que é aceitável em uma base pequena.
-- **Acento no filtro por procurador:** quem digitar "joao" não verá os processos de "João" (RN-11).
+- **Filtro por procurador em Python, e não em SQL:** no SQLite, `LOWER` e `LIKE` só ignoram maiúsculas em letras sem acento, então "érica" não encontraria "Érica". Na Lista, o filtro percorre todos os processos que passaram pela busca por número. No Painel, percorre todos os prazos. Isso é aceitável em uma base pequena.
+- **Acento no filtro por procurador:** quem digitar "joao" não verá os processos nem os prazos de "João" (RN-11 e RN-12).
 - **Confirmações só na tela:** quem usar a API direto não verá os avisos.
 - **Sem login:** qualquer pessoa com acesso ao computador usa o sistema. Por isso, ele deve rodar só localmente e com dados fictícios.
 - **Processo sem nenhum prazo pode ser encerrado,** porque não tem prazo em aberto.
 - **Posição da página ao marcar ou desmarcar:** ela ainda pode mudar em dois casos. Se a lista encurtar, porque a linha saiu do filtro ou a conexão caiu, o navegador recua até o novo fim da página. Se a mensagem do resultado estiver fora da janela, a página rola até ela.
-- **Foco no filtro fora da janela:** logo depois de marcar ou desmarcar, as setas do teclado mudam o filtro em vez de rolar a página. A roda do mouse rola normalmente.
+- **Foco no filtro por situação fora da janela:** logo depois de marcar ou desmarcar, as setas do teclado mudam o filtro em vez de rolar a página. A roda do mouse rola normalmente.
 - **Encerrar o processo no instante em que alguém salva ou desmarca um prazo nele:** as rotas que verificam algo e depois gravam reservam a vez de gravar antes de verificar, com `BEGIN IMMEDIATE`. Quem chega depois espera e já vê a mudança.
 - **Espera para gravar:** dura até 5 segundos, o padrão do `sqlite3`. Depois disso, a API responde 500, sem mensagem em português, e nada é gravado. É improvável no uso local.
