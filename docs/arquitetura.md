@@ -93,7 +93,7 @@ A resposta de erro traz uma mensagem que a tela possa mostrar. No 422, ela indic
 
 | Rota | O que faz | Entrada | Sucesso | Erros |
 |---|---|---|---|---|
-| `GET /processos?numero_parcial=` | Lista; o filtro é opcional | | 200 | |
+| `GET /processos?numero_parcial=&procurador_parcial=` | Lista; os dois filtros são opcionais e, juntos, o processo deve atender a ambos | | 200 | |
 | `GET /processos/{id}` | Mostra um processo | | 200 | 404, 422 |
 | `POST /processos` | Cria com status "ativo" | numero, tipo, data_abertura, procurador_responsavel | 201 | 409, 422 |
 | `PUT /processos/{id}` | Edita, sem mudar o status | numero, tipo, data_abertura, procurador_responsavel | 200 | 404, 409, 422 |
@@ -126,7 +126,7 @@ As duas listas de prazos saem ordenadas por `cumprido`, `data_limite` e `id` (RN
 
 ### 2. Lista de processos
 
-- Mostra os processos e permite buscar por parte do número, cadastrar, editar, excluir, encerrar e reabrir.
+- Mostra os processos e permite buscar por parte do número e do nome do procurador, cadastrar, editar, excluir, encerrar e reabrir.
 - Rotas: as de processos.
 
 ### 3. Detalhe do processo
@@ -152,6 +152,7 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 | RN-08 | Banco e backend | `ON DELETE RESTRICT` e erro 409 |
 | RN-09 | Backend e tela | Erro 422 em `data_abertura`, comparando com `data_de_hoje`. A tela avisa no campo e limita o calendário até hoje, pela data local |
 | RN-10 | Backend | `ORDER BY` em `crud.py`, nas duas listas de prazos. A tela mostra na ordem recebida |
+| RN-11 | Backend | Filtro em Python, em `crud.py`, depois da consulta SQL que filtra por número |
 
 ## Rastreabilidade
 
@@ -163,6 +164,7 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 | US-04 | `GET /prazos`, `GET /processos`, `GET /processos/{id}/prazos` | Painel, Lista, Detalhe |
 | US-05 | `DELETE /processos/{id}` | Lista |
 | US-06 | `POST /processos/{id}/encerrar`, `POST /processos/{id}/reabrir` | Lista, Detalhe |
+| US-07 | `GET /processos` | Lista |
 
 ## Escolhas da implementação
 
@@ -170,8 +172,9 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 
 - Processo encerrado pode ser editado.
 - A data de abertura no futuro (RN-09) é verificada depois dos outros campos. Se houver outro erro 422, ele aparece primeiro.
-- Espaços nas pontas do número e do procurador são retirados ao salvar. Na busca por número, os espaços nas pontas do trecho também são retirados.
-- A busca e o número único diferenciam maiúsculas de minúsculas.
+- Espaços nas pontas do número e do procurador são retirados ao salvar. Nas buscas por número e por procurador, os espaços nas pontas do trecho também são retirados.
+- A busca por número e o número único diferenciam maiúsculas de minúsculas. A busca por procurador não diferencia (RN-11).
+- Nas duas buscas, `%` e `_` são caracteres comuns, e não curingas.
 - Encerrar um processo já encerrado ou reabrir um já ativo dá 409.
 - Encerrar e reabrir devolvem o processo completo.
 - Processo encerrado sem prazos pode ser excluído.
@@ -199,13 +202,15 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 - Clicar em Editar substitui o que estava digitado no formulário.
 - Se duas abas editarem o mesmo processo, vale a última gravação.
 - Encerrar um processo não pede confirmação.
-- Salvar um processo limpa a busca.
+- Salvar um processo limpa os dois filtros da Lista.
+- Na Lista sem processos, a mensagem é "Nenhum processo encontrado com os filtros usados." se algum filtro estiver preenchido, e "Nenhum processo cadastrado." se não houver filtro. Um filtro só com espaços conta como vazio.
 - Cada tela tem um endereço com `#`. Por isso, Voltar e F5 funcionam.
+- As respostas têm o cabeçalho `Cache-Control: no-cache`, menos a do erro 500 inesperado. Com ele, o navegador confere se há versão nova antes de usar um arquivo guardado, e não mistura `script.js` antigo com `index.html` novo.
 - O Painel é a página inicial (`#/`), a Lista fica em `#/processos` e o Detalhe em `#/processos/{id}`. Endereço desconhecido abre o Painel.
 - O menu aparece em todas as telas. No Detalhe, ele destaca Processos.
 - Em processo encerrado, o Detalhe esconde o que a RN-06 proíbe.
 - O Painel mostra "Desmarcar cumprido" também em processo encerrado. A API recusa, e a tela mostra o motivo.
-- Trocar de tela descarta o que estava digitado e mantém a busca da Lista.
+- Trocar de tela descarta o que estava digitado e mantém os dois filtros da Lista.
 - O filtro do Painel é mantido ao trocar de tela e volta para "Todas" com F5.
 - Salvar um prazo limpa o filtro.
 - Marcar ou desmarcar um prazo pode mudar a linha de lugar (RN-10). Por isso, o foco vai para o filtro, sem rolar a página, mesmo se a API recusar. Cancelar a confirmação mantém o foco no botão.
@@ -214,6 +219,8 @@ Salvar prazo com data passada, excluir prazo, excluir processo, desmarcar "cumpr
 ## Decisões e riscos
 
 - **SQL direto em vez de ORM:** menos uma ferramenta para aprender e prática de SQL.
+- **Filtro por procurador em Python, e não em SQL:** no SQLite, `LOWER` e `LIKE` só ignoram maiúsculas em letras sem acento, então "érica" não encontraria "Érica". O filtro percorre todos os processos que passaram pela busca por número, o que é aceitável em uma base pequena.
+- **Acento no filtro por procurador:** quem digitar "joao" não verá os processos de "João" (RN-11).
 - **Confirmações só na tela:** quem usar a API direto não verá os avisos.
 - **Sem login:** qualquer pessoa com acesso ao computador usa o sistema. Por isso, ele deve rodar só localmente e com dados fictícios.
 - **Processo sem nenhum prazo pode ser encerrado,** porque não tem prazo em aberto.

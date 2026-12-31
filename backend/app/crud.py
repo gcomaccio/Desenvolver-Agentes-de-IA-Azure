@@ -1,14 +1,20 @@
 """Consultas SQL."""
 
 
-def listar_processos(conexao, numero_parcial=""):
-    """Lista os processos cujo número contém o trecho. Trecho vazio lista todos."""
+def listar_processos(conexao, numero_parcial="", procurador_parcial=""):
+    """Lista os processos que atendem aos dois filtros. Trecho vazio não filtra."""
     # instr procura o texto exato. Com LIKE, % e _ seriam curingas.
     linhas = conexao.execute(
         "SELECT * FROM processos WHERE instr(numero, ?) > 0 ORDER BY id",
         (numero_parcial,),
     ).fetchall()
-    return [dict(linha) for linha in linhas]
+    # RN-11: o filtro é em Python porque o SQLite não iguala "É" e "é".
+    trecho = procurador_parcial.lower()
+    return [
+        dict(linha)
+        for linha in linhas
+        if trecho in linha["procurador_responsavel"].lower()
+    ]
 
 
 def buscar_processo(conexao, processo_id):

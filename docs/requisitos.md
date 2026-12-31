@@ -13,7 +13,7 @@ Procuradores e assistentes precisam gerenciar processos e seus prazos de forma s
 - Situação do prazo definida pelo sistema.
 - Encerramento e reabertura de processos.
 - Três telas: painel de prazos, lista de processos e detalhe do processo com seus prazos.
-- Filtro por situação do prazo e busca por parte do número do processo.
+- Filtro por situação do prazo e busca de processos por parte do número e do nome do procurador.
 - Destaque visual, com cor e texto, para prazos perto de vencer e vencidos.
 
 ## Fora do escopo
@@ -97,6 +97,18 @@ Como procurador ou assistente, quero encerrar processos sem prazos em aberto e r
 - Processo encerrado não permite criar, editar, excluir nem desmarcar prazos.
 - Reabrir pede confirmação e devolve o status "ativo".
 
+### US-07: Filtrar processos por procurador
+
+Como procurador ou assistente, quero filtrar os processos pelo nome do procurador responsável, para encontrar rapidamente os processos dele.
+
+**Prioridade:** média
+
+**Critérios de aceite**
+- Digitar parte do nome mostra os processos cujo procurador contém esse trecho, conforme a RN-11.
+- O filtro pode ser usado junto com a busca por número. Nesse caso, aparecem só os processos que atendem aos dois.
+- Com o campo do procurador vazio, vale só a busca por número.
+- Se algum filtro estiver preenchido e nenhum processo atender, aparece "Nenhum processo encontrado com os filtros usados."
+
 ## Regras de negócio
 
 - **RN-01:** o número do processo é único.
@@ -116,6 +128,7 @@ Como procurador ou assistente, quero encerrar processos sem prazos em aberto e r
 - **RN-08:** processo com prazos vinculados não pode ser excluído.
 - **RN-09:** a data de abertura do processo não pode estar no futuro. Pode ser hoje ou antes.
 - **RN-10:** no Painel e no Detalhe do processo, os prazos não cumpridos (vencidos, perto de vencer e pendentes) aparecem primeiro, e os cumpridos, por último. Em cada grupo, a ordem é da data limite mais antiga para a mais nova.
+- **RN-11:** a busca por procurador aceita parte do nome e não diferencia maiúsculas de minúsculas, mas a acentuação deve ser igual. Exemplo: "joão" e "JOÃO" encontram "João", mas "joao" não encontra. Se a busca por número também estiver preenchida, o processo deve atender às duas.
 
 ## Dúvidas em aberto
 
